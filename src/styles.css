@@ -91,6 +91,16 @@ a { color: inherit; text-decoration: none; }
 .dialog h2 { font-weight: 730; font-size: 21px; margin-bottom: 12px; }
 .dialog p { margin-bottom: 14px; }
 .dialog-actions { justify-content: flex-end; margin-top: 19px; }
+.dialog.quick-help { width: min(660px, calc(100vw - 30px)); max-height: 88dvh; }
+.quick-help header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.quick-help section { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+.quick-help h3 { font-weight: 720; font-size: 15px; }
+.quick-help p, .help-symbols { font-size: 13px; margin: 6px 0; }
+.help-table { width: 100%; font-size: 13px; text-align: left; }
+.help-table :is(td, th) { padding: 3px 6px; border-bottom: 1px solid var(--border); }
+.help-table svg { width: 58px; height: 24px; }
+.help-symbols > div { display: grid; grid-template-columns: 102px 1fr; align-items: center; gap: 7px; padding: 4px 0; border-top: 1px solid var(--border); }
+.help-symbols svg { width: 100%; height: 27px; }
 .diagram-settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .color-setting { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; min-width: 0; }
 .color-setting .field { flex: 1; }
@@ -128,6 +138,32 @@ a { color: inherit; text-decoration: none; }
 .rel-section-title, .rel-table-title { display: flex; align-items: center; justify-content: space-between; gap: 9px; flex-wrap: wrap; }
 .rel-section-title h2 { font-size: 18px; font-weight: 730; }
 .rel-section-title h3 { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+.diagram-toggle { margin-block: 9px 5px; }
+.rel-diagram { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.rel-diagram header, .rel-diagram-key, .rel-diagram > p { padding: 6px 10px; }
+.rel-diagram-canvas {
+  display: block; width: 100%; height: clamp(245px, 42vh, 500px); touch-action: none; user-select: none; cursor: grab;
+  background: var(--canvas) radial-gradient(circle, var(--dot) 1px, transparent 1px) 0 0 / 17px 17px;
+  border-block: 1px solid var(--border);
+}
+.rel-diagram-canvas:active { cursor: grabbing; }
+.rel-diagram-table { cursor: pointer; outline: none; }
+.rel-diagram-card { fill: var(--surface); stroke: var(--border); }
+.rel-diagram-header { fill: var(--background); }
+.rel-diagram-table:is([aria-pressed="true"], :focus-visible) .rel-diagram-card { stroke: var(--accent); stroke-width: 2; }
+.rel-diagram-table[aria-pressed="true"] .rel-diagram-header { fill: var(--accent-soft); }
+.rel-diagram-table text { fill: var(--text); font-size: 12px; dominant-baseline: middle; }
+.rel-diagram-table .rel-diagram-name { font-size: 14px; font-weight: 720; }
+.rel-diagram-table .rel-column-key { fill: var(--accent); font-size: 10px; font-weight: 720; }
+.rel-diagram-table .rel-column-type { fill: var(--muted); font-size: 10px; text-anchor: end; }
+.rel-diagram-column line { stroke: var(--border); }
+.rel-diagram-canvas .rel-fk-link { fill: none; stroke: var(--line); stroke-width: 1.4px; }
+.rel-diagram-canvas .rel-fk-link.is-related { stroke: var(--accent); stroke-width: 2px; }
+.sql-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 7px; margin-block: 10px; }
+.sql-actions .field select { min-height: 38px; min-width: 150px; }
+.sql-code { margin-top: 12px; max-height: 63dvh; overflow: auto; padding: 14px; background: var(--canvas); border: 1px solid var(--border); border-radius: 7px; font-size: 13px; tab-size: 2; }
+.sql-code .keyword { color: var(--accent); font-weight: 720; }
+.sql-code .literal { color: var(--danger); }
 .rel-table-title { align-items: flex-end; justify-content: space-between; margin-block: 12px; }
 .rel-table-title .field { width: min(250px, 100%); }
 .rel-scroll { overflow-x: auto; margin-block: 12px; border: 1px solid var(--border); border-radius: 7px; }
@@ -234,7 +270,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   .editor-identity .brand-icon { display: none; }
   .topbar { gap: 5px; padding-inline: 8px; }
   .topbar .actions { justify-content: flex-end; gap: 4px; }
-  .export-button span, .save-state i, .settings-trigger span { display: none; }
+  .export-button span, .save-state i, .settings-trigger span, .help-trigger span { display: none; }
   .save-state { white-space: normal; font-size: 10px; }
   .editor-bar, .editor-footer { padding-inline: 7px; }
   .diagram-tools { gap: 4px; }

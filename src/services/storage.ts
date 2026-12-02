@@ -2,6 +2,7 @@
 import { openDB, type DBSchema } from 'idb'
 import type { ProjectFile } from '../domain/model/project'
 import type { RelationalModel } from '../domain/model/relational'
+import type { SqlDialect, SqlOutput } from '../domain/model/sql'
 
 interface StorageSchema extends DBSchema {
   projects: {
@@ -9,13 +10,19 @@ interface StorageSchema extends DBSchema {
     value: { id: string; updatedAt: string; document: ProjectFile; checkpoint?: ProjectFile; relationalBackup?: RelationalModel }
     indexes: { 'by-date': string }
   }
+  sqlOutputs: {
+    key: [string, SqlDialect]
+    value: SqlOutput
+    indexes: { 'by-project': string }
+  }
 }
 
 let opening: ReturnType<typeof connect> | undefined
 function connect() {
-  return openDB<StorageSchema>('dbmodeler', 1, {
-    upgrade(db) {
-      db.createObjectStore('projects', { keyPath: 'id' }).createIndex('by-date', 'updatedAt')
+  return openDB<StorageSchema>('dbmodeler', 2, {
+    upgrade(db, previous) {
+      if (previous < 1) db.createObjectStore('projects', { keyPath: 'id' }).createIndex('by-date', 'updatedAt')
+      if (previous < 2) db.createObjectStore('sqlOutputs', { keyPath: ['projectId', 'dialect'] }).createIndex('by-project', 'projectId')
     },
   })
 }
@@ -63,5 +70,21 @@ export async function writeRelationalBackup(id: string, model: RelationalModel) 
 }
 
 export async function deleteProject(id: string) {
-  await (await database()).delete('projects', id)
+  const transaction = (await database()).transaction(['projects', 'sqlOutputs'], 'readwrite')
+  const outputs = transaction.objectStore('sqlOutputs')
+  const keys = await outputs.index('by-project').getAllKeys(id)
+  await Promise.all([transaction.objectStore('projects').delete(id), ...keys.map((key) => outputs.delete(key)), transaction.done])
+}
+
+export async function readSqlOutput(projectId: string, dialect: SqlDialect) {
+  return (await database()).get('sqlOutputs', [projectId, dialect])
+}
+
+export async function writeSqlOutput(output: SqlOutput) {
+  const transaction = (await database()).transaction(['projects', 'sqlOutputs'], 'readwrite')
+  const projects = transaction.objectStore('projects')
+  const project = await projects.get(output.projectId)
+  if (!project) throw new Error('No se encontró el proyecto.')
+  project.document.settings.sqlDialect = output.dialect
+  await Promise.all([projects.put(project), transaction.objectStore('sqlOutputs').put(output), transaction.done])
 }

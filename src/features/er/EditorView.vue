@@ -12,6 +12,7 @@ import { useProjectStore } from '../../stores/project'
 import AttributeFields from './AttributeFields.vue'
 import ChenCanvas from './ChenCanvas.vue'
 import DiagramSettings from './DiagramSettings.vue'
+import QuickHelp from './QuickHelp.vue'
 import { displaysExactCardinalities, getAttributeNodes, getNodes, type Point } from './diagram'
 import type { layoutChen } from './layout'
 
@@ -586,6 +587,7 @@ onBeforeUnmount(() => {
       <div class="actions">
         <button v-if="store.status === 'error'" type="button" class="button small" @click="store.flush()">Reintentar</button>
         <button v-if="active" type="button" class="button export-button" :aria-label="es.export" @click="exportJson"><Download :size="16" /><span>{{ es.export }}</span></button>
+        <QuickHelp />
         <ThemePicker />
         <DiagramSettings v-if="diagram" :appearance="diagram.appearance" @apply="setAppearance" />
       </div>
@@ -594,6 +596,7 @@ onBeforeUnmount(() => {
       <nav class="model-tabs" aria-label="Vistas del modelo">
         <RouterLink :to="{ name: 'er', params: { id } }">Entidad–relación</RouterLink>
         <RouterLink :to="{ name: 'relational', params: { id } }">Relacional</RouterLink>
+        <RouterLink :to="{ name: 'sql', params: { id } }">SQL</RouterLink>
       </nav>
       <div class="editor-bar">
         <nav class="diagram-tools" aria-label="Herramientas del diagrama">

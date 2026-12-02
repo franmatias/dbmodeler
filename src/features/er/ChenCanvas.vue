@@ -3,6 +3,8 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Expand, Hand, Minus, Plus } from 'lucide-vue-next'
 import type { Diagram, ProjectFile } from '../../domain/model/project'
+import AttributeSymbol from './AttributeSymbol.vue'
+import CrowFoot from './CrowFoot.vue'
 import { getAttributeNodes, getEdges, getNodes, getSpecializations, markerTransform, shortName, type Point } from './diagram'
 
 const props = defineProps<{
@@ -230,12 +232,7 @@ defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
             <line v-else :x1="edge.from.x" :y1="edge.from.y" :x2="edge.to.x" :y2="edge.to.y" />
             <text v-if="edge.text" :x="routes.get('r:' + edge.key)?.label?.x ?? edge.label.x"
               :y="routes.get('r:' + edge.key)?.label?.y ?? edge.label.y">{{ edge.text }}</text>
-            <g v-if="edge.marker" class="crow-foot" :transform="edge.marker">
-              <polyline v-if="edge.end.max === 'N'" class="crow-many" points="1,-7 13,0 1,7" />
-              <line v-else-if="edge.end.max === 1" class="crow-one" x1="8" x2="8" y1="-7" y2="7" />
-              <circle v-if="edge.end.min === 0" class="crow-optional" cx="21" r="4.5" />
-              <line v-else-if="edge.end.min === 1" class="crow-required" x1="21" x2="21" y1="-7" y2="7" />
-            </g>
+            <CrowFoot v-if="edge.marker" :transform="edge.marker" :min="edge.end.min" :max="edge.end.max" />
           </g>
           <g v-for="group in specializations" :key="group.id" class="chen-isa">
             <template v-if="routes.has('j:' + group.id)">
@@ -284,17 +281,7 @@ defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
           @keydown.space.prevent.stop="emit('inspectAttribute', attr.ownerId, attr.item.id)"
         >
           <title>{{ attr.item.name }}</title>
-          <template v-if="appearance?.attributeSymbol === 'circle'">
-            <rect x="-63" y="-13" width="126" height="26" fill="transparent" />
-            <circle class="attribute-circle" :class="{ derived: attr.item.kind === 'derived' }" cx="-51" r="8" />
-            <circle v-if="attr.item.isMultivalued" class="attribute-circle inner-symbol" cx="-51" r="5" />
-          </template>
-          <template v-else>
-            <ellipse rx="63" ry="20" :class="{ derived: attr.item.kind === 'derived' }" />
-            <ellipse v-if="attr.item.isMultivalued" rx="58" ry="15" class="inner-symbol" />
-          </template>
-          <text :class="{ 'key-attribute': attr.item.isKey, 'attribute-name': appearance?.attributeSymbol === 'circle' }"
-            :x="appearance?.attributeSymbol === 'circle' ? -38 : 0">{{ attr.label }}{{ attr.item.isOptional ? '?' : '' }}{{ attr.item.isUnique ? ' · U' : '' }}</text>
+          <AttributeSymbol :attribute="attr.item" :label="attr.label" :compact="appearance?.attributeSymbol === 'circle'" />
         </g>
         <g v-for="note in notes" :key="note.id" class="chen-note" :transform="`translate(${note.x} ${note.y})`"
           tabindex="0" role="button" :aria-label="`Etiqueta ${note.text}`" :aria-pressed="selection.includes(note.id)"

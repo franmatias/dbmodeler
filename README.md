@@ -43,7 +43,11 @@ En la pestaña **Relacional** puedes añadir tablas y columnas, establecer nulab
 
 Si el proyecto contiene entidades, **Convertir modelo ER** muestra qué tablas se crearán, modificarán o eliminarán y qué reglas se aplican. Al reemplazar un esquema previo se conserva una copia local que se puede recuperar desde la pestaña **Relacional**. La estrategia de jerarquías emplea una tabla por supertipo y una por subtipo, vinculadas por su clave.
 
-Quedan pendientes el lienzo relacional con conexiones gráficas, las estrategias alternativas de jerarquías y la generación de SQL.
+El **Diagrama relacional** muestra tablas, tipos y claves, con conexiones desde cada columna foránea hasta su referencia. Selecciona una tabla en el diagrama para editarla. **Ayuda** explica los símbolos de los atributos, la cardinalidad y las claves con ejemplos.
+
+En **SQL** puedes generar DDL para MySQL/MariaDB, PostgreSQL o SQLite, copiarlo y descargarlo. La última salida de cada dialecto se guarda en el navegador. Si cambia el esquema relacional, la salida queda marcada hasta que la regeneres.
+
+Quedan pendientes Oracle, las estrategias alternativas de jerarquías y las opciones de formato avanzadas del generador.
 
 ## Licencia
 

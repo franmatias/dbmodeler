@@ -14,6 +14,7 @@ const router = createRouter({
     { path: '/projects', name: 'projects', component: () => import('./features/projects/ProjectsView.vue') },
     { path: '/p/:id/er', name: 'er', component: () => import('./features/er/EditorView.vue'), props: true },
     { path: '/p/:id/relational', name: 'relational', component: () => import('./features/relational/RelationalView.vue'), props: true },
+    { path: '/p/:id/sql', name: 'sql', component: () => import('./features/sql/SqlView.vue'), props: true },
     { path: '/:pathMatch(.*)*', redirect: '/projects' },
   ],
 })

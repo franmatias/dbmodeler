@@ -12,7 +12,9 @@ import { download } from '../../services/download'
 import { useProjectStore } from '../../stores/project'
 import { es } from '../../i18n/es'
 import ForeignKeyDialog from './ForeignKeyDialog.vue'
+import QuickHelp from '../er/QuickHelp.vue'
 import ConversionDialog from './ConversionDialog.vue'
+import RelationalDiagram from './RelationalDiagram.vue'
 
 const props = defineProps<{ id: string }>()
 const store = useProjectStore()
@@ -25,6 +27,7 @@ const conversionDialog = ref<InstanceType<typeof ConversionDialog>>()
 const backupDialog = ref<HTMLDialogElement>()
 const backup = shallowRef<RelationalModel>()
 const applying = ref(false)
+const showDiagram = ref(true)
 const notice = ref('')
 const deleteDialog = ref<HTMLDialogElement>()
 const deletion = ref<{ id: string; label: string; dependencies: number; column: boolean }>()
@@ -273,6 +276,7 @@ function exportJson() {
       <div class="actions">
         <button v-if="store.status === 'error'" type="button" class="button" @click="store.flush()">Reintentar</button>
         <button v-if="store.active" type="button" class="button export-button" :aria-label="es.export" @click="exportJson"><Download :size="16" /><span>{{ es.export }}</span></button>
+        <QuickHelp />
         <ThemePicker />
       </div>
     </header>
@@ -284,6 +288,7 @@ function exportJson() {
         <nav class="model-tabs" aria-label="Vistas del modelo">
           <RouterLink :to="{ name: 'er', params: { id } }">Entidad–relación</RouterLink>
           <RouterLink :to="{ name: 'relational', params: { id } }">Relacional</RouterLink>
+          <RouterLink :to="{ name: 'sql', params: { id } }">SQL</RouterLink>
         </nav>
         <div class="rel-layout">
           <aside class="rel-sidebar" aria-label="Tablas">
@@ -309,6 +314,10 @@ function exportJson() {
             </div>
             <p v-if="!table" class="muted">Añade una tabla para definir sus columnas y claves.</p>
             <template v-else>
+              <button type="button" class="button small diagram-toggle" :aria-expanded="showDiagram" @click="showDiagram = !showDiagram">
+                {{ showDiagram ? 'Plegar diagrama' : 'Mostrar diagrama' }}
+              </button>
+              <RelationalDiagram v-if="showDiagram" :model="model" :selected="table.id" @select="selection = $event; error = ''" />
               <div class="rel-table-title">
                 <label class="field">Nombre de tabla<input ref="nameInput" :key="table.id" :value="table.name" maxlength="120" @change="setTableName" /></label>
                 <button type="button" class="button danger" @click="confirmDelete()"><Trash2 :size="15" /> Eliminar tabla</button>
