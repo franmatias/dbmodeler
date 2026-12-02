@@ -114,6 +114,39 @@ a { color: inherit; text-decoration: none; }
 }
 .editor-bar { border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .document-tools { margin-inline-start: auto; }
+.model-tabs { display: flex; padding-inline: 14px; gap: 18px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.model-tabs a { padding-block: 9px 7px; color: var(--muted); font-size: 13px; font-weight: 650; border-bottom: 2px solid transparent; }
+.model-tabs .router-link-exact-active { color: var(--accent); border-bottom-color: var(--accent); }
+.rel-main { max-width: 1330px; padding: 18px clamp(10px, 3vw, 35px) 40px; margin-inline: auto; }
+.rel-main .model-tabs { border: 1px solid var(--border); border-radius: 9px 9px 0 0; }
+.rel-layout { display: grid; grid-template-columns: minmax(150px, 205px) minmax(0, 1fr); align-items: start; gap: 16px; }
+.rel-sidebar, .rel-editor { padding: 14px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-top: 0; border-radius: 0 0 9px 9px; }
+.rel-sidebar ul { display: grid; gap: 3px; margin-top: 9px; }
+.rel-table-link { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px; border-radius: 6px; overflow-wrap: anywhere; text-align: left; font-size: 13px; }
+.rel-table-link svg { flex: none; }
+.rel-table-link:hover, .rel-table-link[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.rel-section-title, .rel-table-title { display: flex; align-items: center; justify-content: space-between; gap: 9px; flex-wrap: wrap; }
+.rel-section-title h2 { font-size: 18px; font-weight: 730; }
+.rel-section-title h3 { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+.rel-table-title { align-items: flex-end; justify-content: space-between; margin-block: 12px; }
+.rel-table-title .field { width: min(250px, 100%); }
+.rel-scroll { overflow-x: auto; margin-block: 12px; border: 1px solid var(--border); border-radius: 7px; }
+.rel-grid { width: 100%; min-width: 660px; font-size: 12px; text-align: left; }
+.rel-grid th { padding: 8px 7px; background: var(--background); }
+.rel-grid td { padding: 5px 7px; border-top: 1px solid var(--border); vertical-align: middle; }
+.rel-grid :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 70px; padding: 5px 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 5px; }
+.rel-row-actions, .rel-parameters { display: flex; align-items: center; gap: 4px; }
+.rel-parameters { margin-top: 4px; }
+.rel-row-actions .icon-button { width: 26px; }
+.rel-drag { padding-inline: 3px; font-size: 17px; color: var(--muted); cursor: grab; }
+.rel-foreign { margin-block: 18px 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.rel-foreign-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; padding: 8px 9px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.rel-foreign-list small { color: var(--muted); }
+.rel-form { display: grid; gap: 8px; }
+@media (max-width: 700px) {
+  .rel-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .rel-sidebar ul { display: flex; flex-wrap: wrap; gap: 4px; }
+}
 .diagram-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .connect-control { display: inline-flex; align-items: center; gap: 8px; width: fit-content; font-size: 13px; font-weight: 650; cursor: pointer; }
 .diagram-tools .connect-control { margin-inline: 5px; min-height: 36px; }

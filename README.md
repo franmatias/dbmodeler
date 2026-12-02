@@ -1,7 +1,7 @@
 
 # DBModeler
 
-Editor web didáctico para modelar bases de datos. Esta primera entrega incluye gestión local de proyectos, un editor ER en Chen clásico, importación y exportación de proyectos ER y una plantilla de clientes y pedidos.
+Editor web didáctico para modelar bases de datos. Incluye gestión local de proyectos, un editor ER en Chen clásico, un editor relacional manual y ejemplos editables.
 
 ## Desarrollo
 
@@ -31,14 +31,20 @@ pnpm test:e2e
 4. Ajusta los roles y las cardinalidades de cada extremo. Puedes arrastrar entidades, atributos y etiquetas. Usa la rueda para acercar y mantén Espacio con el foco en el lienzo para desplazarlo.
 5. Usa **Guardar** para crear un punto de restauración en este navegador. **Restaurar** recupera ese punto aunque el autoguardado haya registrado cambios posteriores. **Exportar JSON** descarga una copia portátil y **Descargar imagen** guarda el diagrama completo en PNG.
 
-La mano de la barra de zoom permite desplazar el lienzo arrastrando. También se activa con **H**. **Ajustar a pantalla** encuadra el contenido y **Organizar** recoloca las entidades y relaciones sin perder las posiciones relativas de los atributos. El botón **Ajustes**, junto al tema, permite personalizar el fondo, el trazo, la cuadrícula, los bordes y las conexiones.
+La mano de la barra de zoom permite desplazar el lienzo arrastrando. También se activa con **H**. **Ajustar a pantalla** encuadra el contenido. **Organizar** distribuye los símbolos en capas, incluidos atributos y etiquetas, y traza las conexiones en ángulo recto. El resultado se puede deshacer. El botón **Ajustes**, junto al tema, permite personalizar el fondo, el trazo, la cuadrícula, los bordes y las conexiones.
 
 En **Mis proyectos**, abre **Campus de formación** para ver jerarquías de dos niveles, una entidad débil, una relación identificadora, una reflexiva, atributos compuestos y cardinalidades exactas.
 
 ## Alcance actual
 
-El editor emplea un lienzo SVG y persistencia IndexedDB con `idb`. El formato 1.0.0 admite relaciones binarias y reflexivas, especializaciones, etiquetas, posiciones de atributos y ajustes visuales en Chen. Las siguientes etapas de la especificación incluyen el esquema relacional, la conversión explicada y SQL.
+El editor emplea un lienzo SVG y persistencia IndexedDB con `idb`. El formato 1.0.0 admite relaciones binarias y reflexivas, especializaciones, etiquetas, posiciones de atributos y ajustes visuales en Chen.
+
+En la pestaña **Relacional** puedes añadir tablas y columnas, establecer nulabilidad y valores por defecto, y configurar claves primarias y foráneas simples o compuestas. Para una clave compuesta, marca las columnas de la primaria en el orden deseado. Las claves foráneas permiten elegir las acciones de borrado y actualización y se comprueba la compatibilidad de tipos.
+
+Quedan pendientes la conversión explicada, el lienzo relacional con conexiones gráficas y la generación de SQL.
 
 ## Licencia
 
 MIT.
+
+El cálculo del trazado utiliza [elkjs 0.12.2](https://www.npmjs.com/package/elkjs/v/0.12.2), distribuido conforme a la [Eclipse Public License 2.0](public/third-party/elkjs-LICENSE.md).

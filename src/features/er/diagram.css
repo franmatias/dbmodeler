@@ -16,10 +16,13 @@
 .chen-attribute text { font-size: 11px; }
 .chen-attribute .derived { stroke-dasharray: 4 3; }
 .chen-attribute .key-attribute { text-decoration: underline; font-weight: 680; }
-.chen-edge line, .attribute-edge, .chen-isa line {
+.chen-edge :is(line, path), .attribute-edge, .chen-isa :is(line, path) {
+  fill: none;
   stroke: var(--diagram-stroke, var(--line)); stroke-width: var(--diagram-weight, 1.5px);
   stroke-dasharray: var(--diagram-dash, none);
 }
+.chen-isa .isa-total { stroke-width: calc(3px + var(--diagram-weight, 1.5px)); }
+.chen-isa .isa-total-gap { stroke: var(--diagram-bg, var(--canvas)); stroke-width: 2px; }
 .chen-isa circle { fill: var(--surface); stroke: var(--diagram-stroke, var(--line)); }
 .chen-isa text, .chen-note text { font-size: 12px; }
 .chen-note rect {

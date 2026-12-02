@@ -12,7 +12,8 @@ import { useProjectStore } from '../../stores/project'
 import AttributeFields from './AttributeFields.vue'
 import ChenCanvas from './ChenCanvas.vue'
 import DiagramSettings from './DiagramSettings.vue'
-import { getAttributeNodes, getNodes, organizeDiagram, type Point } from './diagram'
+import { getAttributeNodes, getNodes, type Point } from './diagram'
+import type { layoutChen } from './layout'
 
 const props = defineProps<{ id: string }>()
 const store = useProjectStore()
@@ -30,6 +31,8 @@ const nameField = ref<HTMLInputElement>()
 const restoreDialog = ref<HTMLDialogElement>()
 const savingCheckpoint = ref(false)
 const downloadingImage = ref(false)
+const arranging = ref(false)
+let layoutWorker: Worker | undefined
 const endIndex = ref<0 | 1>(0)
 const active = computed(() => store.active)
 const diagram = computed(() => active.value?.diagrams.find((item) => item.id === diagramId.value) ?? active.value?.diagrams[0])
@@ -434,10 +437,51 @@ async function downloadImage() {
 }
 
 function autoArrange() {
-  if (!active.value || !er.value?.entities.length) return
-  move(organizeDiagram(active.value))
-  void nextTick(() => canvas.value?.fit())
-  notice.value = 'Se organizó y ajustó el diagrama. Puedes deshacer la organización.'
+  const project = active.value
+  const view = diagram.value
+  if (!project || !view || !er.value?.entities.length || layoutWorker) return
+  arranging.value = true
+  notice.value = 'Organizando el diagrama…'
+  try {
+    const worker = new Worker(new URL('./layout.worker.ts', import.meta.url), { type: 'module' })
+    layoutWorker = worker
+    const finish = (result: Awaited<ReturnType<typeof layoutChen>> | null) => {
+      worker.terminate()
+      if (layoutWorker !== worker) return
+      layoutWorker = undefined
+      arranging.value = false
+      if (active.value?.project.id !== project.project.id || diagram.value?.id !== view.id) { notice.value = ''; return }
+      if (!result) { notice.value = 'No se pudo organizar el diagrama.'; return }
+      const current = diagram.value
+      const modelChanged = JSON.stringify(active.value.models.er) !== JSON.stringify(project.models.er)
+      const geometryChanged = JSON.stringify([current.nodes, current.attributeOffsets, current.notes]) !==
+        JSON.stringify([view.nodes, view.attributeOffsets, view.notes])
+      if (modelChanged || geometryChanged) { notice.value = 'El diagrama ha cambiado. Pulsa Organizar para volver a calcularlo.'; return }
+      canvas.value?.cancel()
+      store.edit((draft) => {
+        const target = currentDiagram(draft)
+        const notes = new Set(target.notes?.map(({ id }) => id))
+        const positions = new Map(result.positions.map((position) => [position.elementId, position]))
+        target.nodes = result.positions.filter(({ elementId }) => !notes.has(elementId))
+        target.notes?.forEach((note) => {
+          const position = positions.get(note.id)
+          if (position) Object.assign(note, { x: position.x, y: position.y })
+        })
+        target.attributeOffsets = result.attributeOffsets
+        target.layout = result.layout
+      })
+      void nextTick(() => canvas.value?.fit())
+      notice.value = 'Se organizó y ajustó el diagrama. Puedes deshacer la organización.'
+    }
+    worker.onmessage = (event) => finish(event.data)
+    worker.onerror = () => finish(null)
+    worker.postMessage({ project, diagram: view })
+  } catch {
+    layoutWorker?.terminate()
+    layoutWorker = undefined
+    arranging.value = false
+    notice.value = 'No se pudo organizar el diagrama.'
+  }
 }
 
 function setAppearance(appearance?: DiagramAppearance) {
@@ -507,6 +551,8 @@ onMounted(() => {
   document.addEventListener('visibilitychange', visibility)
 })
 onBeforeUnmount(() => {
+  layoutWorker?.terminate()
+  layoutWorker = undefined
   window.removeEventListener('keydown', shortcuts)
   window.removeEventListener('beforeunload', beforeUnload)
   document.removeEventListener('visibilitychange', visibility)
@@ -530,6 +576,10 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <main v-if="active && diagram && er" class="editor-main">
+      <nav class="model-tabs" aria-label="Vistas del modelo">
+        <RouterLink :to="{ name: 'er', params: { id } }">Entidad–relación</RouterLink>
+        <RouterLink :to="{ name: 'relational', params: { id } }">Relacional</RouterLink>
+      </nav>
       <div class="editor-bar">
         <nav class="diagram-tools" aria-label="Herramientas del diagrama">
           <button type="button" class="button" aria-label="Añadir entidad" @click="newEntity()"><Square :size="16" /> Entidad</button>
@@ -549,7 +599,7 @@ onBeforeUnmount(() => {
             :title="store.checkpoint ? 'Recuperar el último guardado manual' : 'Pulsa Guardar para crear un punto de restauración'"
             @click="restoreDialog?.showModal()"><RotateCcw :size="16" /> Restaurar</button>
           <button type="button" class="button" :disabled="!hasDiagramContent || downloadingImage" @click="downloadImage"><ImageDown :size="16" /> Descargar imagen</button>
-          <button type="button" class="button" :disabled="!er.entities.length" @click="autoArrange"><LayoutGrid :size="16" /> Organizar</button>
+          <button type="button" class="button" :disabled="!er.entities.length || arranging" @click="autoArrange"><LayoutGrid :size="16" /> {{ arranging ? 'Organizando…' : 'Organizar' }}</button>
         </div>
         <label v-if="active.diagrams.length > 1" class="diagram-picker">Diagrama
           <select :value="diagram.id" @change="diagramId = ($event.target as HTMLSelectElement).value">

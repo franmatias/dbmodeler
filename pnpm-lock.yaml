@@ -5,6 +5,9 @@ settings:
 importers:
   .:
     dependencies:
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       idb:
         specifier: 8.0.3
         version: 8.0.3
@@ -840,6 +843,9 @@ packages:
       integrity: sha512-TWrgLOFUQTH994YUyl1yT4uyavY5nNB5muff+RtWaqNVCAK408b5ZnnbNAUEWLTCpum9w6arT70i1XdQ4UeOPA==
     engines:
       node: '>=0.12'
+  elkjs@0.12.2:
+    resolution: {integrity: sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew==}
+
   es-module-lexer@1.7.0:
     resolution:
       integrity: sha512-jEQoCwk8hyb2AZziIOLhDqpm5+2ww5uIE6lkO/6jcOCusfk6LhMHpXXfBLXTZ7Ydyt0j4VoUQv6uGNYbdW+kBA==
@@ -1627,6 +1633,8 @@ snapshots:
       tapable: 2.3.4
   entities@4.5.0: {}
   entities@7.0.1: {}
+  elkjs@0.12.2: {}
+
   es-module-lexer@1.7.0: {}
   esbuild@0.27.7:
     optionalDependencies:

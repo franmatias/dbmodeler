@@ -1,5 +1,6 @@
 
 import * as v from 'valibot'
+import { relationalSchema, validateRelational } from './relational'
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120))
 const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))
@@ -47,6 +48,8 @@ const er = v.object({
   relationships: v.pipe(v.array(relationship), v.maxLength(1000)),
 })
 const color = v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i))
+const point = v.object({ x: coordinate, y: coordinate })
+const positioned = v.object({ elementId: id, x: coordinate, y: coordinate })
 const appearance = v.object({
   background: v.optional(color),
   stroke: v.optional(color),
@@ -63,6 +66,10 @@ const diagram = v.object({
   attributeOffsets: v.optional(v.array(v.object({ elementId: id, x: coordinate, y: coordinate }))),
   notes: v.optional(v.pipe(v.array(v.object({ id, text: name, x: coordinate, y: coordinate })), v.maxLength(500))),
   appearance: v.optional(appearance),
+  layout: v.optional(v.object({
+    junctions: v.pipe(v.array(positioned), v.maxLength(500)),
+    routes: v.array(v.object({ key: v.pipe(v.string(), v.maxLength(400)), points: v.pipe(v.array(point), v.minLength(2)), label: v.optional(point) })),
+  })),
 })
 const schema = v.object({
   format: v.literal('dbmodeler-project'), formatVersion: v.literal('1.0.0'),
@@ -83,7 +90,7 @@ const schema = v.object({
     fkSuffix: v.string(), pluralTables: v.boolean(), keyStrategy: v.picklist(['natural', 'surrogate']),
     isaStrategy: v.picklist(['superAndSubTables', 'singleTable', 'concreteTables']),
   }),
-  models: v.strictObject({ er }),
+  models: v.strictObject({ er, relational: v.optional(relationalSchema) }),
   diagrams: v.pipe(v.array(diagram), v.minLength(1), v.maxLength(20)),
 })
 
@@ -219,6 +226,16 @@ export function parseProject(input: string): ProjectFile {
     if (item.ends.some(({ entityId }) => !entityIds.has(entityId))) throw new Error('Una relación apunta a una entidad inexistente.')
     if (item.ends.some(({ min, max }) => max !== 'N' && min > max)) throw new Error('El mínimo de una cardinalidad supera el máximo.')
     visit(item.attributes)
+  }
+  const relational = document.models.relational
+  if (relational) {
+    for (const table of relational.tables) {
+      add(table.id)
+      table.columns.forEach((column) => add(column.id))
+      table.foreignKeys.forEach((key) => add(key.id))
+    }
+    const error = validateRelational(relational)
+    if (error) throw new Error(error)
   }
   const subtypes = new Map(entities.map(({ id, specialization }) => [id, specialization?.subtypes ?? []]))
   const visiting = new Set<string>()

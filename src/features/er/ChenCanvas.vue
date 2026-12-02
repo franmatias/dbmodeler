@@ -48,7 +48,18 @@ const notes = computed(() => (props.diagram.notes ?? []).map((note) => ({
 })))
 const selectables = computed(() => [...nodes.value, ...notes.value])
 const edges = computed(() => getEdges(props.project, nodes.value))
-const specializations = computed(() => getSpecializations(props.project, nodes.value))
+const specializations = computed(() => getSpecializations(props.project, nodes.value, props.diagram))
+const routes = computed(() => new Map(Object.keys(positions.value).length ? [] : props.diagram.layout?.routes.map((route) => [route.key, route])))
+
+function routePath(key: string, from: Point, to: Point) {
+  const points = routes.value.get(key)?.points
+  if (!points?.length) return undefined
+  const first = points[0]
+  const last = points[points.length - 1]
+  const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
+  const forward = distance(first, from) + distance(last, to) <= distance(first, to) + distance(last, from)
+  return 'M ' + [forward ? from : to, ...points, forward ? to : from].map(({ x, y }) => `${x} ${y}`).join(' L ')
+}
 
 function local(event: MouseEvent): Point {
   const rect = svg.value!.getBoundingClientRect()
@@ -207,17 +218,31 @@ defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
         <g ref="scene">
         <g aria-hidden="true">
           <g v-for="edge in edges" :key="edge.key" class="chen-edge">
-            <line :x1="edge.from.x" :y1="edge.from.y" :x2="edge.to.x" :y2="edge.to.y" />
-            <text :x="edge.label.x" :y="edge.label.y">{{ edge.text }}</text>
+            <path v-if="routes.has('r:' + edge.key)" :d="routePath('r:' + edge.key, edge.from, edge.to)" />
+            <line v-else :x1="edge.from.x" :y1="edge.from.y" :x2="edge.to.x" :y2="edge.to.y" />
+            <text :x="routes.get('r:' + edge.key)?.label?.x ?? edge.label.x"
+              :y="routes.get('r:' + edge.key)?.label?.y ?? edge.label.y">{{ edge.text }}</text>
           </g>
           <g v-for="group in specializations" :key="group.id" class="chen-isa">
-            <line :x1="group.parent.x" :y1="group.parent.y" :x2="group.junction.x" :y2="group.junction.y" :transform="group.total ? 'translate(-2 0)' : undefined" />
-            <line v-if="group.total" :x1="group.parent.x" :y1="group.parent.y" :x2="group.junction.x" :y2="group.junction.y" transform="translate(2 0)" />
-            <line v-for="child in group.children" :key="child.id" :x1="group.junction.x" :y1="group.junction.y" :x2="child.x" :y2="child.y" />
+            <template v-if="routes.has('j:' + group.id)">
+              <path :d="routePath('j:' + group.id, group.parent, group.junction)" :class="{ 'isa-total': group.total }" />
+              <path v-if="group.total" :d="routePath('j:' + group.id, group.parent, group.junction)" class="isa-total-gap" />
+            </template>
+            <template v-else>
+              <line :x1="group.parent.x" :y1="group.parent.y" :x2="group.junction.x" :y2="group.junction.y" :transform="group.total ? 'translate(-2 0)' : undefined" />
+              <line v-if="group.total" :x1="group.parent.x" :y1="group.parent.y" :x2="group.junction.x" :y2="group.junction.y" transform="translate(2 0)" />
+            </template>
+            <template v-for="child in group.children" :key="child.id">
+              <path v-if="routes.has('j:' + JSON.stringify([group.id, child.id]))" :d="routePath('j:' + JSON.stringify([group.id, child.id]), group.junction, child)" />
+              <line v-else :x1="group.junction.x" :y1="group.junction.y" :x2="child.x" :y2="child.y" />
+            </template>
             <circle :cx="group.junction.x" :cy="group.junction.y" r="13" />
             <text :x="group.junction.x" :y="group.junction.y">{{ group.kind === 'disjoint' ? 'd' : 'o' }}</text>
           </g>
-          <line v-for="attr in attributes" :key="attr.item.id" class="attribute-edge" :x1="attr.from.x" :y1="attr.from.y" :x2="attr.x" :y2="attr.y" />
+          <template v-for="attr in attributes" :key="attr.item.id">
+            <path v-if="routes.has('a:' + attr.item.id)" class="attribute-edge" :d="routePath('a:' + attr.item.id, attr.from, attr)" />
+            <line v-else class="attribute-edge" :x1="attr.from.x" :y1="attr.from.y" :x2="attr.x" :y2="attr.y" />
+          </template>
         </g>
         <g v-for="node in nodes" :key="node.id" class="chen-node"
           :class="{ 'is-selected': selection.includes(node.id), 'is-source': source === node.id, diamond: node.relationship }"

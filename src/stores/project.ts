@@ -82,6 +82,16 @@ export const useProjectStore = defineStore('project', () => {
     const previous = active.value
     const next = structuredClone(previous)
     update(next)
+    if (previous.diagrams.some((view) => view.layout?.routes.length)) {
+      const erChanged = JSON.stringify(previous.models.er) !== JSON.stringify(next.models.er)
+      for (const view of next.diagrams) {
+        const old = previous.diagrams.find(({ id }) => id === view.id)
+        if (!view.layout?.routes.length || !old?.layout || JSON.stringify(old.layout) !== JSON.stringify(view.layout)) continue
+        if (erChanged || JSON.stringify([old.nodes, old.attributeOffsets, old.notes]) !== JSON.stringify([view.nodes, view.attributeOffsets, view.notes])) {
+          view.layout.routes = []
+        }
+      }
+    }
     if (JSON.stringify(previous) === JSON.stringify(next)) return
     if (historical) {
       past.value = [...past.value, { previous, next }]
