@@ -1,9 +1,9 @@
 
-import type { Attribute, Diagram, ProjectFile, RelationshipEnd } from '../../domain/model/project'
+import type { Attribute, Diagram, ProjectFile, Relationship, RelationshipEnd } from '../../domain/model/project'
 export type Point = { x: number; y: number }
 export type CanvasNode = Point & { id: string; name: string; relationship: boolean; double: boolean; attributes: Attribute[] }
-type AttributeNode = Point & { item: Attribute; from: Point; ownerId: string; label: string }
-type Edge = { key: string; from: Point; to: Point; text: string; label: Point }
+type AttributeNode = Point & { item: Attribute; from: Point; parentAttribute: boolean; ownerId: string; label: string }
+type Edge = { key: string; from: Point; to: Point; text: string; label: Point; entity: Point; end: RelationshipEnd; exact: boolean }
 
 export function getNodes(document: ProjectFile, diagram: Diagram): CanvasNode[] {
   const positions = new Map(diagram.nodes.map((node) => [node.elementId, node]))
@@ -30,7 +30,7 @@ export function getAttributeNodes(nodes: CanvasNode[], diagram: Diagram, preview
       const offset = offsets.get(item.id)
       const x = preview[item.id]?.x ?? parent.x + (offset?.x ?? (index % 3 - (width - 1) / 2) * 135)
       const y = preview[item.id]?.y ?? parent.y + (offset?.y ?? direction * ((depth ? 65 : 97) + row * 62))
-      const node = { item, ownerId: owner.id, from: parent, x, y, label: shortName(item.name, 16) }
+      const node = { item, ownerId: owner.id, from: parent, parentAttribute: depth > 0, x, y, label: shortName(item.name, 16) }
       visible.push(node)
       if (item.kind === 'composite') branch(item.children ?? [], node, owner, depth + 1)
     })
@@ -53,15 +53,42 @@ export function getEdges(document: ProjectFile, nodes: CanvasNode[]) {
       const from = { x: node.x, y: node.y + separation * 20 }
       const to = { x: relation.x, y: relation.y + separation * 25 }
       const label = { x: from.x + (to.x - from.x) * .44, y: from.y + (to.y - from.y) * .44 + (index ? -12 : 17) }
-      edges.push({ key: `${relationship.id}:${index}`, from, to, label,
-        text: cardinalityLabel(end) })
+      const exact = displaysExactCardinalities(relationship)
+      edges.push({ key: `${relationship.id}:${index}`, from, to, label, exact, entity: node, end,
+        text: cardinalityLabel(end, exact) })
     })
   }
   return edges
 }
 
-export function cardinalityLabel(end: RelationshipEnd) {
-  return `${end.role ? shortName(end.role, 12) + ' ' : ''}(${end.min}, ${end.max})`
+export function displaysExactCardinalities(relation: Relationship) {
+  return relation.exactConstraints ?? relation.ends.some(({ min, max }) => (min ?? 0) > 1 || (typeof max === 'number' && max > 1))
+}
+
+export function cardinalityLabel(end: RelationshipEnd, exact: boolean) {
+  const role = end.role ? shortName(end.role, 12) : ''
+  return exact ? `${role ? role + ' ' : ''}(${end.min ?? '?'}, ${end.max ?? '?'})` : role
+}
+
+export function markerTransform(edge: Edge, route?: Point[]) {
+  let start = edge.from
+  let next = edge.to
+  if (route && route.length >= 2) {
+    const distance = (point: Point) => Math.hypot(point.x - edge.entity.x, point.y - edge.entity.y)
+    const index = distance(route[0]) <= distance(route.at(-1)!) ? 0 : route.length - 1
+    start = route[index]
+    next = route[index === 0 ? 1 : index - 1]
+  }
+  const dx = next.x - start.x
+  const dy = next.y - start.y
+  if (!dx && !dy) return undefined
+  if (!route) {
+    const distanceX = dx ? (edge.entity.x + Math.sign(dx) * 76 - start.x) / dx : Infinity
+    const distanceY = dy ? (edge.entity.y + Math.sign(dy) * 25 - start.y) / dy : Infinity
+    const distance = Math.min(distanceX, distanceY)
+    start = { x: start.x + dx * distance, y: start.y + dy * distance }
+  }
+  return `translate(${start.x} ${start.y}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI})`
 }
 
 export function getSpecializations(document: ProjectFile, nodes: CanvasNode[], diagram?: Diagram) {

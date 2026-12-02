@@ -1,12 +1,12 @@
 import { download } from '../../services/download'
 import diagramStyles from './diagram.css?raw'
 
-export async function exportImage(scene: SVGGElement, filename: string) {
+export async function exportImage(scene: SVGGElement, filename: string, format: 'png' | 'svg') {
   const bounds = scene.getBBox()
   const padding = 32
   const width = Math.max(bounds.width, 1) + padding * 2
   const height = Math.max(bounds.height, 1) + padding * 2
-  const scale = Math.min(2, 4096 / Math.max(width, height))
+  const scale = format === 'svg' ? 1 : Math.min(2, 4096 / Math.max(width, height))
   const imageWidth = Math.max(1, Math.ceil(width * scale))
   const imageHeight = Math.max(1, Math.ceil(height * scale))
   const left = bounds.x - padding
@@ -38,7 +38,9 @@ export async function exportImage(scene: SVGGElement, filename: string) {
   svg.append(background, scene.cloneNode(true))
 
   const source = new XMLSerializer().serializeToString(svg)
-  const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml;charset=utf-8' }))
+  const vector = new Blob([source], { type: 'image/svg+xml;charset=utf-8' })
+  if (format === 'svg') { download(vector, filename + '.svg'); return }
+  const url = URL.createObjectURL(vector)
   try {
     const image = new Image()
     image.src = url
@@ -53,7 +55,7 @@ export async function exportImage(scene: SVGGElement, filename: string) {
     context.drawImage(image, 0, 0, imageWidth, imageHeight)
     const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
     if (!png) throw new Error('El navegador no pudo generar la imagen.')
-    download(png, filename)
+    download(png, filename + '.png')
   } finally {
     URL.revokeObjectURL(url)
   }

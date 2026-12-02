@@ -3,7 +3,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Expand, Hand, Minus, Plus } from 'lucide-vue-next'
 import type { Diagram, ProjectFile } from '../../domain/model/project'
-import { getAttributeNodes, getEdges, getNodes, getSpecializations, shortName, type Point } from './diagram'
+import { getAttributeNodes, getEdges, getNodes, getSpecializations, markerTransform, shortName, type Point } from './diagram'
 
 const props = defineProps<{
   project: ProjectFile; diagram: Diagram; selection: string[]; tool: 'select' | 'relation' | 'pan'; source?: string; selectedAttribute?: string
@@ -42,12 +42,20 @@ let lastClick: { id: string; time: number } | undefined
 watch(() => props.diagram.viewport, (value) => { if (!gesture) viewport.value = value })
 watch(() => props.diagram.id, () => cancel())
 const nodes = computed(() => getNodes(props.project, props.diagram).map((node) => ({ ...node, ...positions.value[node.id] })))
-const attributes = computed(() => getAttributeNodes(nodes.value, props.diagram, positions.value))
+const attributes = computed(() => getAttributeNodes(nodes.value, props.diagram, positions.value).map((attr) => {
+  const compact = appearance.value?.attributeSymbol === 'circle'
+  return { ...attr, start: { x: attr.from.x - (compact && attr.parentAttribute ? 51 : 0), y: attr.from.y },
+    end: { x: attr.x - (compact ? 51 : 0), y: attr.y } }
+}))
 const notes = computed(() => (props.diagram.notes ?? []).map((note) => ({
   ...note, ...positions.value[note.id], lines: note.text.match(/.{1,28}(?:\s|$)|.{1,28}/gu)?.map((line) => line.trim()) ?? [],
 })))
 const selectables = computed(() => [...nodes.value, ...notes.value])
-const edges = computed(() => getEdges(props.project, nodes.value))
+const edges = computed(() => getEdges(props.project, nodes.value).map((edge) => ({
+  ...edge,
+  marker: edge.exact || (edge.end.min === null && edge.end.max === null) ? undefined
+    : markerTransform(edge, routes.value.get('r:' + edge.key)?.points),
+})))
 const specializations = computed(() => getSpecializations(props.project, nodes.value, props.diagram))
 const routes = computed(() => new Map(Object.keys(positions.value).length ? [] : props.diagram.layout?.routes.map((route) => [route.key, route])))
 
@@ -220,8 +228,14 @@ defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
           <g v-for="edge in edges" :key="edge.key" class="chen-edge">
             <path v-if="routes.has('r:' + edge.key)" :d="routePath('r:' + edge.key, edge.from, edge.to)" />
             <line v-else :x1="edge.from.x" :y1="edge.from.y" :x2="edge.to.x" :y2="edge.to.y" />
-            <text :x="routes.get('r:' + edge.key)?.label?.x ?? edge.label.x"
+            <text v-if="edge.text" :x="routes.get('r:' + edge.key)?.label?.x ?? edge.label.x"
               :y="routes.get('r:' + edge.key)?.label?.y ?? edge.label.y">{{ edge.text }}</text>
+            <g v-if="edge.marker" class="crow-foot" :transform="edge.marker">
+              <polyline v-if="edge.end.max === 'N'" class="crow-many" points="1,-7 13,0 1,7" />
+              <line v-else-if="edge.end.max === 1" class="crow-one" x1="8" x2="8" y1="-7" y2="7" />
+              <circle v-if="edge.end.min === 0" class="crow-optional" cx="21" r="4.5" />
+              <line v-else-if="edge.end.min === 1" class="crow-required" x1="21" x2="21" y1="-7" y2="7" />
+            </g>
           </g>
           <g v-for="group in specializations" :key="group.id" class="chen-isa">
             <template v-if="routes.has('j:' + group.id)">
@@ -240,8 +254,8 @@ defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
             <text :x="group.junction.x" :y="group.junction.y">{{ group.kind === 'disjoint' ? 'd' : 'o' }}</text>
           </g>
           <template v-for="attr in attributes" :key="attr.item.id">
-            <path v-if="routes.has('a:' + attr.item.id)" class="attribute-edge" :d="routePath('a:' + attr.item.id, attr.from, attr)" />
-            <line v-else class="attribute-edge" :x1="attr.from.x" :y1="attr.from.y" :x2="attr.x" :y2="attr.y" />
+            <path v-if="routes.has('a:' + attr.item.id)" class="attribute-edge" :d="routePath('a:' + attr.item.id, attr.start, attr.end)" />
+            <line v-else class="attribute-edge" :x1="attr.start.x" :y1="attr.start.y" :x2="attr.end.x" :y2="attr.end.y" />
           </template>
         </g>
         <g v-for="node in nodes" :key="node.id" class="chen-node"
@@ -270,9 +284,17 @@ defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
           @keydown.space.prevent.stop="emit('inspectAttribute', attr.ownerId, attr.item.id)"
         >
           <title>{{ attr.item.name }}</title>
-          <ellipse rx="63" ry="20" :class="{ derived: attr.item.kind === 'derived' }" />
-          <ellipse v-if="attr.item.isMultivalued" rx="58" ry="15" class="inner-symbol" />
-          <text :class="{ 'key-attribute': attr.item.isKey }">{{ attr.label }}{{ attr.item.isOptional ? '?' : '' }}{{ attr.item.isUnique ? ' · U' : '' }}</text>
+          <template v-if="appearance?.attributeSymbol === 'circle'">
+            <rect x="-63" y="-13" width="126" height="26" fill="transparent" />
+            <circle class="attribute-circle" :class="{ derived: attr.item.kind === 'derived' }" cx="-51" r="8" />
+            <circle v-if="attr.item.isMultivalued" class="attribute-circle inner-symbol" cx="-51" r="5" />
+          </template>
+          <template v-else>
+            <ellipse rx="63" ry="20" :class="{ derived: attr.item.kind === 'derived' }" />
+            <ellipse v-if="attr.item.isMultivalued" rx="58" ry="15" class="inner-symbol" />
+          </template>
+          <text :class="{ 'key-attribute': attr.item.isKey, 'attribute-name': appearance?.attributeSymbol === 'circle' }"
+            :x="appearance?.attributeSymbol === 'circle' ? -38 : 0">{{ attr.label }}{{ attr.item.isOptional ? '?' : '' }}{{ attr.item.isUnique ? ' · U' : '' }}</text>
         </g>
         <g v-for="note in notes" :key="note.id" class="chen-note" :transform="`translate(${note.x} ${note.y})`"
           tabindex="0" role="button" :aria-label="`Etiqueta ${note.text}`" :aria-pressed="selection.includes(note.id)"

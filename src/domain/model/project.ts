@@ -35,8 +35,8 @@ const entity = v.object({
 const cardinality = v.pipe(v.number(), v.safeInteger(), v.minValue(0))
 const end = v.object({
   entityId: id, role: v.optional(v.pipe(v.string(), v.maxLength(120))),
-  min: cardinality,
-  max: v.union([v.literal('N'), v.pipe(cardinality, v.minValue(1))]),
+  min: v.nullable(cardinality),
+  max: v.nullable(v.union([v.literal('N'), v.pipe(cardinality, v.minValue(1))])),
 })
 const relationship = v.object({
   id, name, attributes, identifying: v.optional(v.boolean()),
@@ -57,6 +57,7 @@ const appearance = v.object({
   weight: v.optional(v.picklist(['fine', 'normal', 'bold'])),
   shape: v.optional(v.picklist(['classic', 'rounded'])),
   connections: v.optional(v.picklist(['solid', 'dashed'])),
+  attributeSymbol: v.optional(v.picklist(['ellipse', 'circle'])),
 })
 const diagram = v.object({
   id, name, model: v.literal('er'),
@@ -224,7 +225,7 @@ export function parseProject(input: string): ProjectFile {
   for (const item of relationships) {
     add(item.id)
     if (item.ends.some(({ entityId }) => !entityIds.has(entityId))) throw new Error('Una relación apunta a una entidad inexistente.')
-    if (item.ends.some(({ min, max }) => max !== 'N' && min > max)) throw new Error('El mínimo de una cardinalidad supera el máximo.')
+    if (item.ends.some(({ min, max }) => min !== null && typeof max === 'number' && min > max)) throw new Error('El mínimo de una cardinalidad supera el máximo.')
     visit(item.attributes)
   }
   const relational = document.models.relational

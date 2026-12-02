@@ -1,7 +1,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { ArrowLeft, ChevronDown, ChevronUp, Database, Diamond, Download, ImageDown, LayoutGrid, Plus, Redo2, RotateCcw, Save, Square, Tag, Trash2, Undo2 } from 'lucide-vue-next'
 import ThemePicker from '../../components/ThemePicker.vue'
 import { createAttribute, filename, MAX_NOTES, newId, type Attribute, type Diagram, type DiagramAppearance, type ProjectFile, type Relationship, type RelationshipEnd, type Specialization } from '../../domain/model/project'
@@ -12,10 +12,11 @@ import { useProjectStore } from '../../stores/project'
 import AttributeFields from './AttributeFields.vue'
 import ChenCanvas from './ChenCanvas.vue'
 import DiagramSettings from './DiagramSettings.vue'
-import { getAttributeNodes, getNodes, type Point } from './diagram'
+import { displaysExactCardinalities, getAttributeNodes, getNodes, type Point } from './diagram'
 import type { layoutChen } from './layout'
 
 const props = defineProps<{ id: string }>()
+const route = useRoute()
 const store = useProjectStore()
 const selection = ref<string[]>([])
 const attributeSelection = ref<string>()
@@ -29,6 +30,7 @@ const diagramId = ref<string>()
 const canvas = ref<InstanceType<typeof ChenCanvas>>()
 const nameField = ref<HTMLInputElement>()
 const restoreDialog = ref<HTMLDialogElement>()
+const imageDialog = ref<HTMLDialogElement>()
 const savingCheckpoint = ref(false)
 const downloadingImage = ref(false)
 const arranging = ref(false)
@@ -43,7 +45,7 @@ const relation = computed(() => er.value?.relationships.find(({ id }) => selecti
 const item = computed(() => entity.value ?? relation.value)
 const note = computed(() => diagram.value?.notes?.find(({ id }) => selection.value.length === 1 && id === selection.value[0]))
 const selectedEnd = computed(() => relation.value?.ends[endIndex.value])
-const hasExactConstraints = computed(() => relation.value?.exactConstraints ?? relation.value?.ends.some(({ min, max }) => min > 1 || (max !== 'N' && max > 1)) ?? false)
+const hasExactConstraints = computed(() => relation.value ? displaysExactCardinalities(relation.value) : false)
 watch(() => relation.value?.id, () => { endIndex.value = 0 })
 const nameOf = (id: string) => er.value?.entities.find((entity) => entity.id === id)?.name ?? ''
 const connectionHint = computed(() => source.value ? `Selecciona el segundo extremo de «${nameOf(source.value)}».` : 'Selecciona la primera entidad de la relación.')
@@ -63,6 +65,7 @@ watch(() => props.id, (id, _, invalidate) => {
   void readProjectState(id).then((record) => {
     if (!current) return
     store.open(record?.document, record?.checkpoint)
+    inspectProblem(route.query.element)
     if (!record) error.value = 'El proyecto no está guardado en este navegador.'
   }).catch(() => { if (current) error.value = 'No se pudo abrir el proyecto.' })
     .finally(() => {
@@ -75,6 +78,17 @@ watch(() => props.id, (id, _, invalidate) => {
     })
 }, { immediate: true })
 watch(diagramId, () => { choose(); chooseTool('select') })
+watch(() => route.query.element, inspectProblem)
+
+function inspectProblem(id: unknown) {
+  if (typeof id !== 'string' || !active.value || !diagram.value) return
+  const nodes = getNodes(active.value, diagram.value)
+  if (nodes.some((node) => node.id === id)) choose(id)
+  else {
+    const attribute = getAttributeNodes(nodes, diagram.value).find(({ item }) => item.id === id)
+    if (attribute) inspectAttribute(attribute.ownerId, id)
+  }
+}
 
 function currentDiagram(draft: ProjectFile) {
   return draft.diagrams.find(({ id }) => id === diagram.value?.id) ?? draft.diagrams[0]
@@ -312,7 +326,7 @@ function setExact(checked: boolean) {
   editRelation((found) => {
     found.exactConstraints = checked
     if (!checked) for (const end of found.ends) {
-      if (end.min > 1) end.min = 1
+      if ((end.min ?? 0) > 1) end.min = 1
       if (typeof end.max === 'number' && end.max > 1) end.max = 'N'
     }
   })
@@ -323,15 +337,15 @@ function cardinality(key: 'min' | 'max', event: Event) {
   const current = selectedEnd.value
   if (!current) return
   const raw = field.value.trim().toUpperCase()
-  const value = key === 'max' && raw === 'N' ? 'N' : Number(raw)
+  const value = !raw ? null : key === 'max' && raw === 'N' ? 'N' : Number(raw)
   const next = { ...current, [key]: value } as RelationshipEnd
-  if (!raw || (value !== 'N' && (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < (key === 'min' ? 0 : 1)))
-    || (next.max !== 'N' && next.min > next.max)) {
-    field.value = String(current[key])
+  if ((typeof value === 'number' && (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value < (key === 'min' ? 0 : 1)))
+    || (typeof next.max === 'number' && next.min !== null && next.min > next.max)) {
+    field.value = current[key] === null ? '' : String(current[key])
     notice.value = 'Introduce cardinalidades enteras con un mínimo que no supere el máximo.'
     return
   }
-  field.value = String(value)
+  field.value = value === null ? '' : String(value)
   editRelation((found) => { found.ends[endIndex.value] = next })
 }
 
@@ -423,14 +437,15 @@ function restoreSaved() {
   notice.value = 'Se restauró el último guardado manual. Puedes deshacer la restauración.'
 }
 
-async function downloadImage() {
+async function downloadImage(format: 'png' | 'svg') {
   const scene = canvas.value?.scene
   const name = active.value?.project.name
   if (!scene || !name || downloadingImage.value) return
+  imageDialog.value?.close()
   downloadingImage.value = true
   try {
     const { exportImage } = await import('./exportImage')
-    await exportImage(scene, filename(name) + '.png')
+    await exportImage(scene, filename(name), format)
   } catch {
     notice.value = 'No se pudo generar la imagen del diagrama.'
   } finally { downloadingImage.value = false }
@@ -598,7 +613,7 @@ onBeforeUnmount(() => {
           <button type="button" class="button" :disabled="!store.checkpoint || savingCheckpoint"
             :title="store.checkpoint ? 'Recuperar el último guardado manual' : 'Pulsa Guardar para crear un punto de restauración'"
             @click="restoreDialog?.showModal()"><RotateCcw :size="16" /> Restaurar</button>
-          <button type="button" class="button" :disabled="!hasDiagramContent || downloadingImage" @click="downloadImage"><ImageDown :size="16" /> Descargar imagen</button>
+          <button type="button" class="button" aria-haspopup="dialog" :disabled="!hasDiagramContent || downloadingImage" @click="imageDialog?.showModal()"><ImageDown :size="16" /> Descargar imagen</button>
           <button type="button" class="button" :disabled="!er.entities.length || arranging" @click="autoArrange"><LayoutGrid :size="16" /> {{ arranging ? 'Organizando…' : 'Organizar' }}</button>
         </div>
         <label v-if="active.diagrams.length > 1" class="diagram-picker">Diagrama
@@ -670,11 +685,15 @@ onBeforeUnmount(() => {
                   <div :key="endIndex" class="field-pair">
                     <label class="field">Cardinalidad mínima
                       <input v-if="hasExactConstraints" type="number" min="0" step="1" :value="selectedEnd.min" @change="cardinality('min', $event)" />
-                      <select v-else :value="selectedEnd.min" @change="cardinality('min', $event)"><option value="0">0</option><option value="1">1</option></select>
+                      <select v-else :value="selectedEnd.min ?? ''" @change="cardinality('min', $event)">
+                        <option value="">Sin especificar</option><option value="0">Opcional</option><option value="1">Obligatoria</option>
+                      </select>
                     </label>
                     <label class="field">Cardinalidad máxima
                       <input v-if="hasExactConstraints" :value="selectedEnd.max" placeholder="Número o N" @change="cardinality('max', $event)" />
-                      <select v-else :value="selectedEnd.max" @change="cardinality('max', $event)"><option value="1">1</option><option value="N">N</option></select>
+                      <select v-else :value="selectedEnd.max ?? ''" @change="cardinality('max', $event)">
+                        <option value="">Sin especificar</option><option value="1">Una</option><option value="N">Muchas</option>
+                      </select>
                     </label>
                   </div>
                   <label class="field">Rol<input :key="endIndex" :value="selectedEnd.role ?? ''" maxlength="120" @change="(event) => editRelation((item) => { item.ends[endIndex].role = (event.target as HTMLInputElement).value.trim() || undefined })" /></label>
@@ -707,6 +726,15 @@ onBeforeUnmount(() => {
             <button type="submit" class="button primary">Restaurar guardado</button>
           </div>
         </form>
+      </dialog>
+      <dialog ref="imageDialog" class="dialog" aria-labelledby="image-title">
+        <h2 id="image-title">Descargar imagen</h2>
+        <p>Elige PNG para una imagen de píxeles o SVG para una imagen vectorial.</p>
+        <div class="dialog-actions">
+          <button type="button" class="button" @click="imageDialog?.close()">Cancelar</button>
+          <button type="button" class="button" @click="downloadImage('svg')">Descargar SVG</button>
+          <button type="button" class="button primary" @click="downloadImage('png')">Descargar PNG</button>
+        </div>
       </dialog>
     </main>
     <main v-else class="project-main">

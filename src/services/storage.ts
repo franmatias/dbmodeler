@@ -1,11 +1,12 @@
 
 import { openDB, type DBSchema } from 'idb'
 import type { ProjectFile } from '../domain/model/project'
+import type { RelationalModel } from '../domain/model/relational'
 
 interface StorageSchema extends DBSchema {
   projects: {
     key: string
-    value: { id: string; updatedAt: string; document: ProjectFile; checkpoint?: ProjectFile }
+    value: { id: string; updatedAt: string; document: ProjectFile; checkpoint?: ProjectFile; relationalBackup?: RelationalModel }
     indexes: { 'by-date': string }
   }
 }
@@ -43,7 +44,7 @@ export async function writeProject(document: ProjectFile) {
   const { id, updatedAt } = document.project
   const transaction = (await database()).transaction('projects', 'readwrite')
   const previous = await transaction.store.get(id)
-  await Promise.all([transaction.store.put({ id, updatedAt, document, checkpoint: previous?.checkpoint }), transaction.done])
+  await Promise.all([transaction.store.put({ ...previous, id, updatedAt, document }), transaction.done])
 }
 
 export async function writeCheckpoint(checkpoint: ProjectFile) {
@@ -52,6 +53,13 @@ export async function writeCheckpoint(checkpoint: ProjectFile) {
   const previous = await transaction.store.get(id)
   const record = previous ?? { id, updatedAt: checkpoint.project.updatedAt, document: checkpoint }
   await Promise.all([transaction.store.put({ ...record, checkpoint }), transaction.done])
+}
+
+export async function writeRelationalBackup(id: string, model: RelationalModel) {
+  const transaction = (await database()).transaction('projects', 'readwrite')
+  const record = await transaction.store.get(id)
+  if (!record) throw new Error('No se encontró el proyecto para guardar la copia anterior.')
+  await Promise.all([transaction.store.put({ ...record, relationalBackup: model }), transaction.done])
 }
 
 export async function deleteProject(id: string) {

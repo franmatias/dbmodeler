@@ -28,10 +28,10 @@ pnpm test:e2e
 1. Crea un proyecto o abre el ejemplo de clientes y pedidos.
 2. Añade entidades, selecciona una y define sus atributos en **Propiedades**.
 3. Activa **Conectar** y selecciona las dos entidades. Para una relación reflexiva, usa **Añadir relación reflexiva** en las propiedades de una entidad.
-4. Ajusta los roles y las cardinalidades de cada extremo. Puedes arrastrar entidades, atributos y etiquetas. Usa la rueda para acercar y mantén Espacio con el foco en el lienzo para desplazarlo.
-5. Usa **Guardar** para crear un punto de restauración en este navegador. **Restaurar** recupera ese punto aunque el autoguardado haya registrado cambios posteriores. **Exportar JSON** descarga una copia portátil y **Descargar imagen** guarda el diagrama completo en PNG.
+4. Ajusta los roles y las cardinalidades de cada extremo. Usa **Restricciones exactas** para mostrar el par numérico. Con la opción desactivada, usa las cardinalidades de patas de gallo, que admiten dejar el mínimo o el máximo sin especificar.
+5. Usa **Guardar** para crear un punto de restauración en este navegador. **Restaurar** recupera ese punto aunque el autoguardado haya registrado cambios posteriores. **Exportar JSON** descarga una copia portátil y **Descargar imagen** guarda el diagrama completo en PNG o SVG.
 
-La mano de la barra de zoom permite desplazar el lienzo arrastrando. También se activa con **H**. **Ajustar a pantalla** encuadra el contenido. **Organizar** distribuye los símbolos en capas, incluidos atributos y etiquetas, y traza las conexiones en ángulo recto. El resultado se puede deshacer. El botón **Ajustes**, junto al tema, permite personalizar el fondo, el trazo, la cuadrícula, los bordes y las conexiones.
+La mano de la barra de zoom permite desplazar el lienzo arrastrando. También se activa con **H**. **Ajustar a pantalla** encuadra el contenido. **Organizar** distribuye los símbolos en capas, incluidos atributos y etiquetas, y traza las conexiones en ángulo recto. El resultado se puede deshacer. En **Ajustes** puedes elegir entre atributos en óvalos o en círculos con nombre, además de personalizar el fondo, el trazo, la cuadrícula, los bordes y las conexiones.
 
 En **Mis proyectos**, abre **Campus de formación** para ver jerarquías de dos niveles, una entidad débil, una relación identificadora, una reflexiva, atributos compuestos y cardinalidades exactas.
 
@@ -41,7 +41,9 @@ El editor emplea un lienzo SVG y persistencia IndexedDB con `idb`. El formato 1.
 
 En la pestaña **Relacional** puedes añadir tablas y columnas, establecer nulabilidad y valores por defecto, y configurar claves primarias y foráneas simples o compuestas. Para una clave compuesta, marca las columnas de la primaria en el orden deseado. Las claves foráneas permiten elegir las acciones de borrado y actualización y se comprueba la compatibilidad de tipos.
 
-Quedan pendientes la conversión explicada, el lienzo relacional con conexiones gráficas y la generación de SQL.
+Si el proyecto contiene entidades, **Convertir modelo ER** muestra qué tablas se crearán, modificarán o eliminarán y qué reglas se aplican. Al reemplazar un esquema previo se conserva una copia local que se puede recuperar desde la pestaña **Relacional**. La estrategia de jerarquías emplea una tabla por supertipo y una por subtipo, vinculadas por su clave.
+
+Quedan pendientes el lienzo relacional con conexiones gráficas, las estrategias alternativas de jerarquías y la generación de SQL.
 
 ## Licencia
 

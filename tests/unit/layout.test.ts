@@ -14,7 +14,9 @@ it('organiza todos los símbolos Chen y abre de nuevo el resultado', async () =>
   for (const relationship of relationships) {
     const legs = result.layout.routes.filter(({ key }) => key.startsWith(`r:${relationship.id}:`))
     expect(legs).toHaveLength(2)
-    expect(legs.every(({ label }) => label)).toBe(true)
+    if (relationship.exactConstraints || relationship.ends.every(({ role }) => role)) {
+      expect(legs.every(({ label }) => label)).toBe(true)
+    }
     expect(legs[0].points).not.toEqual(legs[1].points)
   }
   const notes = new Set(view.notes!.map(({ id }) => id))

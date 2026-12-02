@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { ArrowDown, ArrowLeft, ArrowUp, Download, KeyRound, Link2, Plus, Redo2, Table2, Trash2, Undo2 } from 'lucide-vue-next'
+import { ArrowDown, ArrowLeft, ArrowUp, Download, GitBranch, KeyRound, Link2, Plus, Redo2, RotateCcw, Table2, Trash2, Undo2 } from 'lucide-vue-next'
 import ThemePicker from '../../components/ThemePicker.vue'
 import { filename, newId } from '../../domain/model/project'
+import type { ConversionOptions } from '../../domain/model/convert'
 import { columnTypes, defaultType, deleteColumns, validateRelational, type Column, type ColumnType, type ForeignKey,
   type RelationalModel, type Table } from '../../domain/model/relational'
-import { readProjectState } from '../../services/storage'
+import { readProjectState, writeRelationalBackup } from '../../services/storage'
 import { download } from '../../services/download'
 import { useProjectStore } from '../../stores/project'
 import { es } from '../../i18n/es'
 import ForeignKeyDialog from './ForeignKeyDialog.vue'
+import ConversionDialog from './ConversionDialog.vue'
 
 const props = defineProps<{ id: string }>()
 const store = useProjectStore()
@@ -19,6 +21,11 @@ const loading = ref(true)
 const error = ref('')
 const nameInput = ref<HTMLInputElement>()
 const fkDialog = ref<InstanceType<typeof ForeignKeyDialog>>()
+const conversionDialog = ref<InstanceType<typeof ConversionDialog>>()
+const backupDialog = ref<HTMLDialogElement>()
+const backup = shallowRef<RelationalModel>()
+const applying = ref(false)
+const notice = ref('')
 const deleteDialog = ref<HTMLDialogElement>()
 const deletion = ref<{ id: string; label: string; dependencies: number; column: boolean }>()
 const emptyModel: RelationalModel = { tables: [] }
@@ -31,10 +38,13 @@ watch(() => props.id, (id, _, invalidate) => {
   store.open(undefined)
   loading.value = true
   error.value = ''
+  notice.value = ''
+  backup.value = undefined
   selection.value = ''
   void readProjectState(id).then((record) => {
     if (!current) return
     store.open(record?.document, record?.checkpoint)
+    backup.value = record?.relationalBackup
     if (!record) error.value = 'No se encontró el proyecto.'
   }).catch(() => { if (current) error.value = 'No se pudo abrir el proyecto.' })
     .finally(() => { if (current) loading.value = false })
@@ -56,6 +66,7 @@ onBeforeUnmount(() => {
 
 function change(update: (model: RelationalModel) => void) {
   error.value = ''
+  notice.value = ''
   try {
     store.edit((document) => {
       const model = document.models.relational ??= { tables: [] }
@@ -68,6 +79,42 @@ function change(update: (model: RelationalModel) => void) {
     error.value = (reason as Error).message
     return false
   }
+}
+
+async function applyConversion(next: RelationalModel, options: ConversionOptions) {
+  const project = store.active
+  if (!project || applying.value) return
+  applying.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const previous = project.models.relational
+    const changed = JSON.stringify(previous) !== JSON.stringify(next)
+    if (changed && previous?.tables.length) {
+      await store.flush()
+      if (store.status === 'error') throw new Error('No se pudo guardar el esquema actual.')
+      await writeRelationalBackup(project.project.id, previous)
+      if (store.active !== project) throw new Error('El proyecto cambió durante la conversión.')
+      backup.value = previous
+    }
+    store.edit((document) => {
+      document.models.relational = next
+      Object.assign(document.settings, options)
+    })
+    conversionDialog.value?.close()
+    notice.value = changed ? `Conversión aplicada. Se generaron ${next.tables.length} tablas.` : 'El esquema ya está actualizado.'
+  } catch (reason) {
+    conversionDialog.value?.close()
+    error.value = (reason as Error).message
+  } finally { applying.value = false }
+}
+
+function restorePrevious() {
+  const model = backup.value
+  if (!model) return
+  store.edit((document) => { document.models.relational = structuredClone(model) })
+  backupDialog.value?.close()
+  notice.value = 'Se recuperó el esquema anterior a la conversión.'
 }
 
 function editTable(update: (table: Table, model: RelationalModel) => void) {
@@ -232,6 +279,7 @@ function exportJson() {
     <main class="rel-main">
       <p v-if="loading" role="status">Abriendo proyecto…</p>
       <p v-if="error" class="alert" role="alert">{{ error }}</p>
+      <p v-if="notice" class="rel-notice" role="status">{{ notice }}</p>
       <template v-if="store.active">
         <nav class="model-tabs" aria-label="Vistas del modelo">
           <RouterLink :to="{ name: 'er', params: { id } }">Entidad–relación</RouterLink>
@@ -252,6 +300,9 @@ function exportJson() {
             <div class="rel-section-title">
               <h2>Esquema relacional</h2>
               <div class="actions">
+                <button v-if="store.active.models.er.entities.length" type="button" class="button primary"
+                  @click="conversionDialog?.open()"><GitBranch :size="16" /> Convertir modelo ER</button>
+                <button v-if="backup" type="button" class="button" @click="backupDialog?.showModal()"><RotateCcw :size="16" /> Recuperar esquema anterior</button>
                 <button type="button" class="icon-button" aria-label="Deshacer" title="Deshacer" :disabled="!store.canUndo" @click="store.undo(); error = ''"><Undo2 :size="17" /></button>
                 <button type="button" class="icon-button" aria-label="Rehacer" title="Rehacer" :disabled="!store.canRedo" @click="store.redo(); error = ''"><Redo2 :size="17" /></button>
               </div>
@@ -320,6 +371,18 @@ function exportJson() {
             </template>
           </section>
         </div>
+        <ConversionDialog v-if="store.active.models.er.entities.length" ref="conversionDialog"
+          :project="store.active" :applying="applying" @apply="applyConversion" />
+        <dialog ref="backupDialog" class="dialog" aria-labelledby="rel-backup-title">
+          <form @submit.prevent="restorePrevious">
+            <h2 id="rel-backup-title">Recuperar esquema anterior</h2>
+            <p>Recupera la copia guardada antes de la última conversión que reemplazó un esquema existente. Puedes deshacer esta acción.</p>
+            <div class="dialog-actions">
+              <button type="button" class="button" @click="backupDialog?.close()">Cancelar</button>
+              <button type="submit" class="button primary">Recuperar copia</button>
+            </div>
+          </form>
+        </dialog>
         <dialog ref="deleteDialog" class="dialog" aria-labelledby="rel-delete-title">
           <form @submit.prevent="applyDeletion">
             <h2 id="rel-delete-title">Eliminar {{ deletion?.column ? 'columna' : 'tabla' }}</h2>

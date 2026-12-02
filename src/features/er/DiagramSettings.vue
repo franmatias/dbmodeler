@@ -58,6 +58,11 @@ function apply() {
             <option value="solid">Continuas</option><option value="dashed">Discontinuas</option>
           </select>
         </label>
+        <label class="field">Símbolo de atributo
+          <select :value="draft.attributeSymbol ?? 'ellipse'" @change="draft.attributeSymbol = ($event.target as HTMLSelectElement).value as DiagramAppearance['attributeSymbol']">
+            <option value="ellipse">Óvalo</option><option value="circle">Círculo con nombre</option>
+          </select>
+        </label>
       </div>
       <div class="dialog-actions">
         <button type="button" class="button" @click="draft = {}">Restablecer ajustes</button>

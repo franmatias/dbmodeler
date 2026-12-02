@@ -1,6 +1,6 @@
 import ELK, { type ElkExtendedEdge, type ElkNode } from 'elkjs/lib/elk.bundled.js'
 import type { Attribute, Diagram, ProjectFile } from '../../domain/model/project'
-import { cardinalityLabel, type Point } from './diagram'
+import { cardinalityLabel, displaysExactCardinalities, type Point } from './diagram'
 
 export async function layoutChen(project: ProjectFile, diagram: Diagram) {
   const { entities, relationships } = project.models.er
@@ -46,7 +46,7 @@ export async function layoutChen(project: ProjectFile, diagram: Diagram) {
     relationship.ends.forEach((end, index) => {
       const entity = 'e:' + end.entityId
       const [source, target] = index && !reflexive ? [node, entity] : [entity, node]
-      addEdge(`r:${relationship.id}:${index}`, source, target, cardinalityLabel(end))
+      addEdge(`r:${relationship.id}:${index}`, source, target, cardinalityLabel(end, displaysExactCardinalities(relationship)))
     })
   }
   for (const note of diagram.notes ?? []) addNode('n:' + note.id, note.id, 220, 110)

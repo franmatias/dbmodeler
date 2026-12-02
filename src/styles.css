@@ -143,6 +143,18 @@ a { color: inherit; text-decoration: none; }
 .rel-foreign-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; padding: 8px 9px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .rel-foreign-list small { color: var(--muted); }
 .rel-form { display: grid; gap: 8px; }
+.rel-notice { margin-bottom: 10px; padding: 9px 12px; border-radius: 6px; background: var(--accent-soft); font-size: 13px; }
+.dialog.conversion-dialog { width: min(660px, calc(100vw - 30px)); max-height: 88dvh; }
+.conversion-dialog :is(details, .conversion-errors) { border: 1px solid var(--border); padding: 8px 10px; border-radius: 6px; }
+.conversion-dialog summary { font-weight: 650; cursor: pointer; }
+.conversion-dialog :is(ul, .conversion-count) { font-size: 13px; }
+.conversion-errors { color: var(--danger); background: var(--danger-soft); }
+.conversion-errors h3 { font-weight: 700; }
+.conversion-errors li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 8px; margin-block: 7px; }
+.conversion-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 8px; padding-block: 8px 3px; }
+.conversion-tables li { display: grid; align-content: start; gap: 2px; padding: 5px 8px; background: var(--background); border-radius: 5px; overflow-wrap: anywhere; }
+.conversion-column small { color: var(--muted); }
+.conversion-rules li { margin: 5px 0 5px 15px; list-style: disc; }
 @media (max-width: 700px) {
   .rel-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .rel-sidebar ul { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -197,6 +209,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .chen-attribute:active, .chen-note:active { cursor: grabbing; }
 .chen-node.is-selected .symbol, .chen-node:focus-visible .symbol, .chen-attribute:focus-visible ellipse,
 .chen-attribute[aria-pressed="true"] ellipse:first-of-type, .chen-note:focus-visible rect, .chen-note[aria-pressed="true"] rect,
+.chen-attribute:is(:focus-visible, [aria-pressed="true"]) .attribute-circle:not(.inner-symbol),
 .chen-node.is-source .symbol { stroke: var(--accent); stroke-width: 3px; }
 .chen-node:focus-visible, .chen-attribute:focus-visible, .chen-note:focus-visible { outline: none; }
 .selection-box { fill: var(--accent-soft); fill-opacity: .55; stroke: var(--accent); stroke-width: 1px; pointer-events: none; }
