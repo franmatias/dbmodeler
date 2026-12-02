@@ -2,7 +2,7 @@
 import { computed, shallowRef, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { ProjectFile } from '../domain/model/project'
-import { writeProject } from '../services/storage'
+import { writeCheckpoint, writeProject } from '../services/storage'
 
 type Edit = { previous: ProjectFile; next: ProjectFile }
 
@@ -11,6 +11,7 @@ export const useProjectStore = defineStore('project', () => {
   const past = shallowRef<Edit[]>([])
   const future = shallowRef<Edit[]>([])
   const status = ref<'saved' | 'saving' | 'error'>('saved')
+  const checkpoint = shallowRef<ProjectFile>()
   const canUndo = computed(() => past.value.length > 0)
   const canRedo = computed(() => future.value.length > 0)
   const pending = new Map<string, ProjectFile>()
@@ -37,11 +38,34 @@ export const useProjectStore = defineStore('project', () => {
     return queue
   }
 
-  function open(document: ProjectFile | undefined) {
+  function open(document: ProjectFile | undefined, saved?: ProjectFile) {
     active.value = document
+    checkpoint.value = saved
     past.value = []
     future.value = []
     status.value = 'saved'
+  }
+
+  async function saveCheckpoint() {
+    const document = active.value
+    if (!document) return
+    flush()
+    const saving = queue.then(async () => {
+      if (active.value === document && status.value === 'error') throw new Error('El autoguardado ha fallado.')
+      await writeCheckpoint(document)
+      if (active.value?.project.id === document.project.id) checkpoint.value = document
+    })
+    queue = saving.catch(() => {})
+    await saving
+  }
+
+  function restoreCheckpoint() {
+    const document = checkpoint.value
+    if (!document) return
+    edit((draft) => {
+      const { models, diagrams, settings } = structuredClone(document)
+      Object.assign(draft, { models, diagrams, settings })
+    })
   }
 
   function stage(document: ProjectFile) {
@@ -94,5 +118,5 @@ export const useProjectStore = defineStore('project', () => {
     restore(change.next)
   }
 
-  return { active, status, canUndo, canRedo, open, edit, undo, redo, flush }
+  return { active, status, canUndo, canRedo, checkpoint, open, edit, undo, redo, flush, saveCheckpoint, restoreCheckpoint }
 })

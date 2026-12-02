@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { ArrowRight, BookOpen, Database, FolderOpen, GitFork, Plus, ShieldCheck, Upload } from 'lucide-vue-next'
 import ThemePicker from '../../components/ThemePicker.vue'
 import { copyProject, createProject, exampleProject, MAX_FILE_BYTES, parseProject, type ProjectFile } from '../../domain/model/project'
+import { advancedExample } from '../../domain/model/advancedExample'
 import { deleteProject, listProjects, readProject, writeProject } from '../../services/storage'
 import { es } from '../../i18n/es'
 import { getBounds, getEdges, getNodes } from '../er/diagram'
@@ -128,7 +129,7 @@ const dialogTitle = {
         <div v-else-if="!projects.length" class="project-empty">
           <span class="empty-icon"><FolderOpen :size="25" /></span>
           <h2>Crea tu primer diagrama</h2>
-          <p>Abre el ejemplo de clientes y pedidos para explorar sus entidades, atributos y cardinalidades.</p>
+          <p>Explora clientes y pedidos para empezar por un modelo básico.</p>
           <button type="button" class="button" :disabled="busy" @click="run(() => saveNew(exampleProject()))"><BookOpen :size="17" /> {{ es.example }}</button>
         </div>
         <ul v-else class="project-grid">
@@ -156,6 +157,16 @@ const dialogTitle = {
           </li>
         </ul>
         <button v-if="projects.length" type="button" class="button" :disabled="busy" @click="run(() => saveNew(exampleProject()))"><BookOpen :size="17" /> {{ es.example }}</button>
+      </section>
+      <section class="advanced-example" aria-labelledby="advanced-example-title">
+        <span class="empty-icon"><GitFork :size="23" /></span>
+        <div>
+          <h2 id="advanced-example-title">Campus de formación</h2>
+          <p>Explora dos niveles de jerarquía, una entidad débil, una relación reflexiva y cardinalidades exactas.</p>
+        </div>
+        <button type="button" class="button" :disabled="busy" @click="run(() => saveNew(advancedExample()))">
+          <BookOpen :size="17" /> Abrir ejemplo avanzado
+        </button>
       </section>
       <p class="privacy"><ShieldCheck :size="15" /> Los proyectos se guardan en este navegador.</p>
     </main>

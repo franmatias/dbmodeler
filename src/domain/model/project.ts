@@ -20,29 +20,49 @@ const attribute: v.GenericSchema<unknown, Attribute> = v.lazy(() => v.object({
   children: v.optional(v.pipe(v.array(attribute), v.maxLength(100))),
 }))
 const attributes = v.pipe(v.array(attribute), v.maxLength(100))
+const specialization = v.object({
+  kind: v.picklist(['disjoint', 'overlapping']),
+  total: v.boolean(),
+  subtypes: v.pipe(v.array(id), v.maxLength(499)),
+})
 const entity = v.object({
   id, name, weak: v.boolean(), identifyingRelationshipId: v.optional(id),
   description: v.optional(v.string()), attributes,
   keyStrategy: v.optional(v.picklist(['natural', 'surrogate'])),
+  specialization: v.optional(specialization),
 })
+const cardinality = v.pipe(v.number(), v.safeInteger(), v.minValue(0))
 const end = v.object({
   entityId: id, role: v.optional(v.pipe(v.string(), v.maxLength(120))),
-  min: v.picklist([0, 1]),
-  max: v.union([v.literal('N'), v.pipe(v.number(), v.integer(), v.minValue(1))]),
+  min: cardinality,
+  max: v.union([v.literal('N'), v.pipe(cardinality, v.minValue(1))]),
 })
 const relationship = v.object({
   id, name, attributes, identifying: v.optional(v.boolean()),
+  exactConstraints: v.optional(v.boolean()),
   ends: v.tuple([end, end]),
 })
 const er = v.object({
   entities: v.pipe(v.array(entity), v.maxLength(500)),
   relationships: v.pipe(v.array(relationship), v.maxLength(1000)),
 })
+const color = v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i))
+const appearance = v.object({
+  background: v.optional(color),
+  stroke: v.optional(color),
+  grid: v.optional(v.picklist(['dots', 'lines', 'none'])),
+  weight: v.optional(v.picklist(['fine', 'normal', 'bold'])),
+  shape: v.optional(v.picklist(['classic', 'rounded'])),
+  connections: v.optional(v.picklist(['solid', 'dashed'])),
+})
 const diagram = v.object({
   id, name, model: v.literal('er'),
-  viewport: v.object({ x: coordinate, y: coordinate, zoom: v.pipe(v.number(), v.minValue(.15), v.maxValue(3)) }),
+  viewport: v.object({ x: coordinate, y: coordinate, zoom: v.pipe(v.number(), v.minValue(.001), v.maxValue(3)) }),
   nodes: v.pipe(v.array(v.object({ elementId: id, x: coordinate, y: coordinate })), v.maxLength(1500)),
   edges: v.pipe(v.array(v.object({ elementId: id })), v.maxLength(1000)),
+  attributeOffsets: v.optional(v.array(v.object({ elementId: id, x: coordinate, y: coordinate }))),
+  notes: v.optional(v.pipe(v.array(v.object({ id, text: name, x: coordinate, y: coordinate })), v.maxLength(500))),
+  appearance: v.optional(appearance),
 })
 const schema = v.object({
   format: v.literal('dbmodeler-project'), formatVersion: v.literal('1.0.0'),
@@ -71,7 +91,10 @@ export type ProjectFile = v.InferOutput<typeof schema>
 export type Entity = v.InferOutput<typeof entity>
 export type Relationship = v.InferOutput<typeof relationship>
 export type RelationshipEnd = v.InferOutput<typeof end>
+export type Specialization = v.InferOutput<typeof specialization>
+export const MAX_NOTES = 500
 export type Diagram = v.InferOutput<typeof diagram>
+export type DiagramAppearance = v.InferOutput<typeof appearance>
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 
 export function newId() {
@@ -168,6 +191,7 @@ export function parseProject(input: string): ProjectFile {
   const document = result.output
   const { entities, relationships } = document.models.er
   const ids = new Set([document.project.id])
+  const attributeIds = new Set<string>()
   const add = (value: string) => {
     if (ids.has(value)) throw new Error(`El identificador «${value}» está repetido.`)
     ids.add(value)
@@ -175,6 +199,7 @@ export function parseProject(input: string): ProjectFile {
   const visit = (items: Attribute[]) => {
     for (const item of items) {
       add(item.id)
+      attributeIds.add(item.id)
       visit(item.children ?? [])
     }
   }
@@ -192,8 +217,24 @@ export function parseProject(input: string): ProjectFile {
   for (const item of relationships) {
     add(item.id)
     if (item.ends.some(({ entityId }) => !entityIds.has(entityId))) throw new Error('Una relación apunta a una entidad inexistente.')
+    if (item.ends.some(({ min, max }) => max !== 'N' && min > max)) throw new Error('El mínimo de una cardinalidad supera el máximo.')
     visit(item.attributes)
   }
+  const subtypes = new Map(entities.map(({ id, specialization }) => [id, specialization?.subtypes ?? []]))
+  const visiting = new Set<string>()
+  const visited = new Set<string>()
+  function visitSpecialization(id: string) {
+    if (visited.has(id)) return
+    const children = subtypes.get(id)
+    if (!children || new Set(children).size !== children.length || visiting.has(id)) {
+      throw new Error('El diagrama contiene una especialización cíclica o inválida.')
+    }
+    visiting.add(id)
+    children.forEach(visitSpecialization)
+    visiting.delete(id)
+    visited.add(id)
+  }
+  entityIds.forEach(visitSpecialization)
   for (const item of document.diagrams) {
     add(item.id)
     const located = new Set<string>()
@@ -204,6 +245,12 @@ export function parseProject(input: string): ProjectFile {
     for (const edge of item.edges) {
       if (!relationshipIds.has(edge.elementId)) throw new Error('El diagrama contiene una conexión inválida.')
     }
+    const offsets = new Set<string>()
+    for (const { elementId } of item.attributeOffsets ?? []) {
+      if (!attributeIds.has(elementId) || offsets.has(elementId)) throw new Error('El diagrama contiene una posición de atributo inválida.')
+      offsets.add(elementId)
+    }
+    for (const note of item.notes ?? []) add(note.id)
   }
   return document
 }

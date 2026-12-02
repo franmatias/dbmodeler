@@ -1,27 +1,40 @@
 
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { Expand, Minus, Plus } from 'lucide-vue-next'
+import { Expand, Hand, Minus, Plus } from 'lucide-vue-next'
 import type { Diagram, ProjectFile } from '../../domain/model/project'
-import { getAttributeNodes, getBounds, getEdges, getNodes, shortName, type Point } from './diagram'
+import { getAttributeNodes, getEdges, getNodes, getSpecializations, shortName, type Point } from './diagram'
 
 const props = defineProps<{
-  project: ProjectFile; diagram: Diagram; selection: string[]; tool: 'select' | 'relation'; source?: string
+  project: ProjectFile; diagram: Diagram; selection: string[]; tool: 'select' | 'relation' | 'pan'; source?: string; selectedAttribute?: string
 }>()
 const emit = defineEmits<{
   select: [id?: string, toggle?: boolean]; area: [ids: string[]]; activate: [id: string]
   connect: [id: string]; move: [positions: Record<string, Point>]; viewport: [value: Diagram['viewport']]
   inspectAttribute: [owner: string, attribute: string]
+  moveAttribute: [id: string, offset: Point]
+  togglePan: []
 }>()
 const svg = ref<SVGSVGElement>()
+const scene = ref<SVGGElement>()
 const viewport = shallowRef<Diagram['viewport']>(props.diagram.viewport)
 const positions = shallowRef<Record<string, Point>>({})
 const box = shallowRef<{ start: Point; end: Point }>()
 const space = ref(false)
+const panning = ref(false)
+const appearance = computed(() => props.diagram.appearance)
+const gridStep = computed(() => Math.max(12, 24 * viewport.value.zoom))
+const canvasStyle = computed(() => ({
+  '--diagram-bg': appearance.value?.background,
+  '--diagram-stroke': appearance.value?.stroke,
+  '--diagram-weight': appearance.value?.weight === 'bold' ? '2.7px' : appearance.value?.weight === 'fine' ? '1px' : undefined,
+  '--diagram-corner': appearance.value?.shape === 'rounded' ? '12px' : undefined,
+  '--diagram-dash': appearance.value?.connections === 'dashed' ? '7 5' : undefined,
+}))
 
 type Gesture = {
   pointer: number; start: Point; moved: boolean; pan?: Diagram['viewport'];
-  origins?: Record<string, Point>; area?: boolean; id?: string
+  origins?: Record<string, Point>; area?: boolean; id?: string; attribute?: string
 }
 let gesture: Gesture | undefined
 let lastClick: { id: string; time: number } | undefined
@@ -29,8 +42,13 @@ let lastClick: { id: string; time: number } | undefined
 watch(() => props.diagram.viewport, (value) => { if (!gesture) viewport.value = value })
 watch(() => props.diagram.id, () => cancel())
 const nodes = computed(() => getNodes(props.project, props.diagram).map((node) => ({ ...node, ...positions.value[node.id] })))
-const attributes = computed(() => getAttributeNodes(nodes.value))
+const attributes = computed(() => getAttributeNodes(nodes.value, props.diagram, positions.value))
+const notes = computed(() => (props.diagram.notes ?? []).map((note) => ({
+  ...note, ...positions.value[note.id], lines: note.text.match(/.{1,28}(?:\s|$)|.{1,28}/gu)?.map((line) => line.trim()) ?? [],
+})))
+const selectables = computed(() => [...nodes.value, ...notes.value])
 const edges = computed(() => getEdges(props.project, nodes.value))
+const specializations = computed(() => getSpecializations(props.project, nodes.value))
 
 function local(event: MouseEvent): Point {
   const rect = svg.value!.getBoundingClientRect()
@@ -41,20 +59,27 @@ function world(point: Point) {
   return { x: (point.x - viewport.value.x) / viewport.value.zoom, y: (point.y - viewport.value.y) / viewport.value.zoom }
 }
 
-function start(event: PointerEvent, id?: string) {
+function start(event: PointerEvent, id?: string, kind: 'entity' | 'other' | 'attribute' = 'other') {
   if (gesture || ![0, 1].includes(event.button)) return
-  const pan = event.button === 1 || space.value || (!id && event.pointerType === 'touch')
-  if (!pan && id && props.tool === 'relation') { emit('connect', id); return }
+  const pan = props.tool === 'pan' || event.button === 1 || space.value || (!id && event.pointerType === 'touch')
+  if (!pan && id && props.tool === 'relation') {
+    if (kind === 'entity') emit('connect', id)
+    return
+  }
   if (event.button === 1) event.preventDefault()
+  const attr = !pan && kind === 'attribute' ? attributes.value.find(({ item }) => item.id === id) : undefined
   const toggle = event.shiftKey || event.ctrlKey || event.metaKey
-  if (!pan && id && (toggle || !props.selection.includes(id))) emit('select', id, toggle)
-  if (!pan && id && toggle && props.selection.includes(id)) return
+  if (attr) emit('inspectAttribute', attr.ownerId, attr.item.id)
+  else if (!pan && id && (toggle || !props.selection.includes(id) || props.selectedAttribute)) emit('select', id, toggle)
+  if (!attr && !pan && id && toggle && props.selection.includes(id)) return
   const moving = props.selection.includes(id ?? '') ? props.selection : id
     ? toggle ? [...props.selection, id] : [id] : []
-  const origins = id && !pan ? Object.fromEntries(nodes.value.filter((node) => moving.includes(node.id))
+  const origins = attr ? { [attr.item.id]: { x: attr.x, y: attr.y } }
+    : id && !pan ? Object.fromEntries(selectables.value.filter((node) => moving.includes(node.id))
     .map(({ id, x, y }) => [id, { x, y }])) : undefined
-  gesture = { pointer: event.pointerId, start: local(event), moved: false, id: pan || toggle ? undefined : id,
+  gesture = { pointer: event.pointerId, start: local(event), moved: false, id: pan || toggle || attr ? undefined : id, attribute: attr?.item.id,
     pan: pan ? viewport.value : undefined, origins, area: !id && !pan }
+  panning.value = pan
   svg.value?.setPointerCapture(event.pointerId)
   if (!id) svg.value?.focus({ preventScroll: true })
 }
@@ -79,8 +104,14 @@ function finish(event: PointerEvent) {
   if (!gesture || gesture.pointer !== event.pointerId) return
   const previous = gesture
   gesture = undefined
+  panning.value = false
   if (previous.pan && previous.moved) emit('viewport', viewport.value)
-  if (previous.origins && previous.moved) emit('move', positions.value)
+  if (previous.origins && previous.moved) {
+    if (previous.attribute) {
+      const attr = attributes.value.find(({ item }) => item.id === previous.attribute)
+      if (attr) emit('moveAttribute', attr.item.id, { x: attr.x - attr.from.x, y: attr.y - attr.from.y })
+    } else emit('move', positions.value)
+  }
   if (previous.id && !previous.moved) {
     if (lastClick?.id === previous.id && event.timeStamp - lastClick.time < 350) {
       emit('activate', previous.id)
@@ -92,7 +123,7 @@ function finish(event: PointerEvent) {
   } else lastClick = undefined
   if (box.value) {
     const { start, end } = box.value
-    const ids = nodes.value.filter(({ x, y }) => x >= Math.min(start.x, end.x) && x <= Math.max(start.x, end.x)
+    const ids = selectables.value.filter(({ x, y }) => x >= Math.min(start.x, end.x) && x <= Math.max(start.x, end.x)
       && y >= Math.min(start.y, end.y) && y <= Math.max(start.y, end.y)).map(({ id }) => id)
     emit('area', ids)
   } else if (previous.area && !previous.moved) emit('select')
@@ -103,6 +134,7 @@ function finish(event: PointerEvent) {
 function cancel() {
   const dragging = gesture
   gesture = undefined
+  panning.value = false
   if (dragging && svg.value?.hasPointerCapture(dragging.pointer)) svg.value.releasePointerCapture(dragging.pointer)
   viewport.value = props.diagram.viewport
   positions.value = {}
@@ -114,30 +146,30 @@ function zoom(multiplier: number, anchor?: Point) {
   if (!svg.value || gesture) return
   const center = anchor ?? { x: svg.value.clientWidth / 2, y: svg.value.clientHeight / 2 }
   const old = world(center)
-  const value = Math.max(.15, Math.min(3, viewport.value.zoom * multiplier))
+  const value = Math.max(.001, Math.min(3, viewport.value.zoom * multiplier))
   viewport.value = { x: center.x - old.x * value, y: center.y - old.y * value, zoom: value }
   emit('viewport', viewport.value)
 }
 
 function fit() {
-  if (!svg.value || gesture) return
-  const bounds = getBounds([...nodes.value, ...attributes.value])
-  if (!bounds) viewport.value = { x: 0, y: 0, zoom: 1 }
+  if (!svg.value || !scene.value || gesture) return
+  if (!selectables.value.length) viewport.value = { x: 0, y: 0, zoom: 1 }
   else {
-    const width = svg.value.clientWidth
-    const height = svg.value.clientHeight
-    const zoom = Math.max(.15, Math.min(1.3, width / (bounds.right - bounds.left), height / (bounds.bottom - bounds.top)))
-    viewport.value = { zoom, x: width / 2 - (bounds.left + bounds.right) * zoom / 2,
-      y: height / 2 - (bounds.top + bounds.bottom) * zoom / 2 }
+    const bounds = scene.value.getBBox()
+    const width = Math.max(1, svg.value.clientWidth)
+    const height = Math.max(1, svg.value.clientHeight)
+    const zoom = Math.max(.001, Math.min(1.3, width / (bounds.width + 90), height / (bounds.height + 90)))
+    viewport.value = { zoom, x: width / 2 - (bounds.x + bounds.width / 2) * zoom,
+      y: height / 2 - (bounds.y + bounds.height / 2) * zoom }
   }
   emit('viewport', viewport.value)
 }
 
-function action(event: KeyboardEvent, id: string) {
+function action(event: KeyboardEvent, id: string, entity = false) {
   if (event.key !== 'Enter' && event.key !== ' ') return
   event.preventDefault()
   event.stopPropagation()
-  if (props.tool === 'relation') emit('connect', id)
+  if (props.tool === 'relation') { if (entity) emit('connect', id) }
   else emit('select', id, event.shiftKey || event.ctrlKey || event.metaKey)
 }
 
@@ -145,12 +177,18 @@ function center(): Point {
   return world({ x: (svg.value?.clientWidth ?? 600) / 2, y: (svg.value?.clientHeight ?? 400) / 2 })
 }
 function reset() { zoom(1 / viewport.value.zoom) }
+function panBy(x: number, y: number) {
+  if (gesture) return
+  viewport.value = { ...viewport.value, x: viewport.value.x + x, y: viewport.value.y + y }
+  emit('viewport', viewport.value)
+}
 
-defineExpose({ center, zoom, fit, reset, cancel })
+defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
 </script>
 
 <template>
-  <div class="canvas" :class="{ 'can-pan': space, 'can-connect': tool === 'relation' }">
+  <div class="canvas" :style="canvasStyle"
+    :class="{ 'can-pan': space || panning || tool === 'pan', 'can-connect': tool === 'relation', 'is-dragging': panning }">
     <svg
       ref="svg" class="diagram" tabindex="0" aria-label="Lienzo del diagrama Chen" role="group"
       @pointerdown="start($event)" @pointermove="update" @pointerup="finish" @pointercancel="cancel" @lostpointercapture="cancel"
@@ -158,18 +196,26 @@ defineExpose({ center, zoom, fit, reset, cancel })
       @keydown.space.self.prevent="space = true" @keyup.space.self.prevent="space = false" @focusout="space = false"
     >
       <defs>
-        <pattern id="grid" :width="24 * viewport.zoom" :height="24 * viewport.zoom" patternUnits="userSpaceOnUse"
-          :x="viewport.x % (24 * viewport.zoom)" :y="viewport.y % (24 * viewport.zoom)">
-          <circle cx="2" cy="2" r="1" class="grid-dot" />
+        <pattern id="grid" :width="gridStep" :height="gridStep" patternUnits="userSpaceOnUse"
+          :x="viewport.x % gridStep" :y="viewport.y % gridStep">
+          <path v-if="appearance?.grid === 'lines'" :d="`M ${gridStep} 0 H 0 V ${gridStep}`" class="grid-line" />
+          <circle v-else cx="2" cy="2" r="1" class="grid-dot" />
         </pattern>
       </defs>
-      <rect width="100%" height="100%" fill="url(#grid)" />
+      <rect v-if="appearance?.grid !== 'none'" width="100%" height="100%" fill="url(#grid)" />
       <g :transform="`translate(${viewport.x} ${viewport.y}) scale(${viewport.zoom})`">
+        <g ref="scene">
         <g aria-hidden="true">
           <g v-for="edge in edges" :key="edge.key" class="chen-edge">
-            <line :x1="edge.from.x" :y1="edge.from.y" :x2="edge.to.x" :y2="edge.to.y" :transform="edge.total ? 'translate(0 -2)' : undefined" />
-            <line v-if="edge.total" :x1="edge.from.x" :y1="edge.from.y" :x2="edge.to.x" :y2="edge.to.y" transform="translate(0 2)" />
+            <line :x1="edge.from.x" :y1="edge.from.y" :x2="edge.to.x" :y2="edge.to.y" />
             <text :x="edge.label.x" :y="edge.label.y">{{ edge.text }}</text>
+          </g>
+          <g v-for="group in specializations" :key="group.id" class="chen-isa">
+            <line :x1="group.parent.x" :y1="group.parent.y" :x2="group.junction.x" :y2="group.junction.y" :transform="group.total ? 'translate(-2 0)' : undefined" />
+            <line v-if="group.total" :x1="group.parent.x" :y1="group.parent.y" :x2="group.junction.x" :y2="group.junction.y" transform="translate(2 0)" />
+            <line v-for="child in group.children" :key="child.id" :x1="group.junction.x" :y1="group.junction.y" :x2="child.x" :y2="child.y" />
+            <circle :cx="group.junction.x" :cy="group.junction.y" r="13" />
+            <text :x="group.junction.x" :y="group.junction.y">{{ group.kind === 'disjoint' ? 'd' : 'o' }}</text>
           </g>
           <line v-for="attr in attributes" :key="attr.item.id" class="attribute-edge" :x1="attr.from.x" :y1="attr.from.y" :x2="attr.x" :y2="attr.y" />
         </g>
@@ -178,7 +224,8 @@ defineExpose({ center, zoom, fit, reset, cancel })
           :transform="`translate(${node.x} ${node.y})`" tabindex="0" role="button"
           :aria-label="`${node.relationship ? 'Relación' : 'Entidad'} ${node.name}`"
           :aria-pressed="selection.includes(node.id)"
-          @pointerdown.stop="start($event, node.id)" @keydown="action($event, node.id)"
+          @pointerdown.stop="start($event, node.id, node.relationship ? 'other' : 'entity')"
+          @keydown="action($event, node.id, !node.relationship)"
         >
           <title>{{ node.name }}</title>
           <template v-if="node.relationship">
@@ -192,8 +239,8 @@ defineExpose({ center, zoom, fit, reset, cancel })
           <text y="1">{{ shortName(node.name) }}</text>
         </g>
         <g v-for="attr in attributes" :key="attr.item.id" class="chen-attribute" :transform="`translate(${attr.x} ${attr.y})`"
-          tabindex="0" role="button" :aria-label="`Atributo ${attr.item.name}`"
-          @pointerdown.stop @click="emit('inspectAttribute', attr.ownerId, attr.item.id)"
+          tabindex="0" role="button" :aria-label="`Atributo ${attr.item.name}`" :aria-pressed="selectedAttribute === attr.item.id"
+          @pointerdown.stop="start($event, attr.item.id, 'attribute')"
           @keydown.enter.prevent.stop="emit('inspectAttribute', attr.ownerId, attr.item.id)"
           @keydown.space.prevent.stop="emit('inspectAttribute', attr.ownerId, attr.item.id)"
         >
@@ -202,16 +249,25 @@ defineExpose({ center, zoom, fit, reset, cancel })
           <ellipse v-if="attr.item.isMultivalued" rx="58" ry="15" class="inner-symbol" />
           <text :class="{ 'key-attribute': attr.item.isKey }">{{ attr.label }}{{ attr.item.isOptional ? '?' : '' }}{{ attr.item.isUnique ? ' · U' : '' }}</text>
         </g>
+        <g v-for="note in notes" :key="note.id" class="chen-note" :transform="`translate(${note.x} ${note.y})`"
+          tabindex="0" role="button" :aria-label="`Etiqueta ${note.text}`" :aria-pressed="selection.includes(note.id)"
+          @pointerdown.stop="start($event, note.id)" @keydown="action($event, note.id)">
+          <title>{{ note.text }}</title>
+          <rect x="-110" :y="-note.lines.length * 9 - 8" width="220" :height="note.lines.length * 18 + 16" rx="7" />
+          <text v-for="(line, index) in note.lines" :key="index" :y="(index - (note.lines.length - 1) / 2) * 18">{{ line }}</text>
+        </g>
+        </g>
         <rect v-if="box" class="selection-box" :x="Math.min(box.start.x, box.end.x)" :y="Math.min(box.start.y, box.end.y)"
           :width="Math.abs(box.end.x - box.start.x)" :height="Math.abs(box.end.y - box.start.y)" />
       </g>
     </svg>
-    <div v-if="!nodes.length" class="canvas-empty"><slot /></div>
+    <div v-if="!selectables.length" class="canvas-empty"><slot /></div>
     <div class="canvas-controls" aria-label="Controles de zoom">
+      <button type="button" aria-label="Desplazar lienzo" title="Desplazar lienzo (H)" :aria-pressed="tool === 'pan'" @click="emit('togglePan')"><Hand :size="17" /></button>
       <button type="button" aria-label="Alejar" title="Alejar" @click="zoom(1 / 1.2)"><Minus :size="16" /></button>
-      <button type="button" class="zoom-value" aria-label="Restablecer zoom" title="Restablecer zoom" @click="reset">{{ Math.round(viewport.zoom * 100) }} %</button>
+      <button type="button" class="zoom-value" aria-label="Restablecer zoom" title="Restablecer zoom" @click="reset">{{ Number((viewport.zoom * 100).toFixed(1)) }} %</button>
       <button type="button" aria-label="Acercar" title="Acercar" @click="zoom(1.2)"><Plus :size="16" /></button>
-      <button type="button" aria-label="Ajustar a pantalla" title="Ajustar a pantalla" @click="fit"><Expand :size="16" /></button>
+      <button type="button" class="fit-control" aria-label="Ajustar a pantalla" title="Ajustar a pantalla" @click="fit"><Expand :size="16" /> Ajustar</button>
     </div>
   </div>
 </template>

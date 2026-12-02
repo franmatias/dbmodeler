@@ -1,0 +1,29 @@
+.chen-node .symbol, .chen-attribute ellipse {
+  fill: var(--surface);
+  stroke: var(--diagram-stroke, var(--line));
+  stroke-width: var(--diagram-weight, 1.5px);
+}
+.chen-node.diamond .symbol { fill: var(--accent-soft); stroke: var(--diagram-stroke, var(--accent)); }
+.chen-node rect { rx: var(--diagram-corner, 1px); }
+.chen-node .inner-symbol, .chen-attribute .inner-symbol {
+  fill: none; stroke: var(--diagram-stroke, var(--line));
+  stroke-width: max(1px, calc(var(--diagram-weight, 1.5px) - .4px));
+}
+.chen-node text, .chen-attribute text, .chen-edge text, .chen-note text, .chen-isa text {
+  fill: var(--text); dominant-baseline: middle; text-anchor: middle; pointer-events: none;
+}
+.chen-node text { font-size: 14px; font-weight: 700; }
+.chen-attribute text { font-size: 11px; }
+.chen-attribute .derived { stroke-dasharray: 4 3; }
+.chen-attribute .key-attribute { text-decoration: underline; font-weight: 680; }
+.chen-edge line, .attribute-edge, .chen-isa line {
+  stroke: var(--diagram-stroke, var(--line)); stroke-width: var(--diagram-weight, 1.5px);
+  stroke-dasharray: var(--diagram-dash, none);
+}
+.chen-isa circle { fill: var(--surface); stroke: var(--diagram-stroke, var(--line)); }
+.chen-isa text, .chen-note text { font-size: 12px; }
+.chen-note rect {
+  fill: var(--accent-soft); stroke: var(--diagram-stroke, var(--line));
+  stroke-width: var(--diagram-weight, 1.5px); stroke-dasharray: 4 3;
+}
+.chen-edge text { font-size: 12px; stroke: var(--diagram-bg, var(--canvas)); stroke-width: 5px; paint-order: stroke; }
