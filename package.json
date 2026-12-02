@@ -1,0 +1,37 @@
+{
+  "name": "dbmodeler",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": "^24.14.0" },
+  "packageManager": "pnpm@10.30.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "idb": "8.0.3",
+    "lucide-vue-next": "0.468.0",
+    "pinia": "3.0.4",
+    "valibot": "1.2.0",
+    "vue": "3.5.44",
+    "vue-router": "4.6.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "@tailwindcss/vite": "4.1.17",
+    "@types/node": "24.10.0",
+    "@vitejs/plugin-vue": "6.0.4",
+    "fake-indexeddb": "6.2.5",
+    "tailwindcss": "4.1.17",
+    "typescript": "5.9.3",
+    "vite": "7.3.1",
+    "vitest": "4.0.18",
+    "vue-tsc": "3.2.4"
+  }
+}

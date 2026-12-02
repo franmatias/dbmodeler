@@ -1,0 +1,98 @@
+
+import { computed, shallowRef, ref } from 'vue'
+import { defineStore } from 'pinia'
+import type { ProjectFile } from '../domain/model/project'
+import { writeProject } from '../services/storage'
+
+type Edit = { previous: ProjectFile; next: ProjectFile }
+
+export const useProjectStore = defineStore('project', () => {
+  const active = shallowRef<ProjectFile>()
+  const past = shallowRef<Edit[]>([])
+  const future = shallowRef<Edit[]>([])
+  const status = ref<'saved' | 'saving' | 'error'>('saved')
+  const canUndo = computed(() => past.value.length > 0)
+  const canRedo = computed(() => future.value.length > 0)
+  const pending = new Map<string, ProjectFile>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let queue = Promise.resolve()
+
+  function flush() {
+    clearTimeout(timer)
+    const documents = [...pending.entries()]
+    pending.clear()
+    queue = queue.then(async () => {
+      for (const [id, document] of documents) {
+        try {
+          await writeProject(document)
+          if (active.value === document) status.value = 'saved'
+        } catch {
+          if (!pending.has(id) && active.value === document) {
+            pending.set(id, document)
+            status.value = 'error'
+          }
+        }
+      }
+    })
+    return queue
+  }
+
+  function open(document: ProjectFile | undefined) {
+    active.value = document
+    past.value = []
+    future.value = []
+    status.value = 'saved'
+  }
+
+  function stage(document: ProjectFile) {
+    const next = { ...document, project: { ...document.project, updatedAt: new Date().toISOString() } }
+    active.value = next
+    pending.set(next.project.id, next)
+    status.value = 'saving'
+    clearTimeout(timer)
+    timer = setTimeout(() => { void flush() }, 1000)
+  }
+
+  function edit(update: (draft: ProjectFile) => void, historical = true) {
+    if (!active.value) return
+    const previous = active.value
+    const next = structuredClone(previous)
+    update(next)
+    if (JSON.stringify(previous) === JSON.stringify(next)) return
+    if (historical) {
+      past.value = [...past.value, { previous, next }]
+      future.value = []
+    }
+    stage(next)
+  }
+
+  // Viewport and project metadata belong to the current session, not a diagram edit.
+  function restore(document: ProjectFile) {
+    if (!active.value) return
+    const current = active.value
+    stage({
+      ...document, project: current.project,
+      diagrams: document.diagrams.map((diagram) => ({
+        ...diagram, viewport: current.diagrams.find(({ id }) => id === diagram.id)?.viewport ?? diagram.viewport,
+      })),
+    })
+  }
+
+  function undo() {
+    const change = past.value.at(-1)
+    if (!change) return
+    past.value = past.value.slice(0, -1)
+    future.value = [...future.value, change]
+    restore(change.previous)
+  }
+
+  function redo() {
+    const change = future.value.at(-1)
+    if (!change) return
+    future.value = future.value.slice(0, -1)
+    past.value = [...past.value, change]
+    restore(change.next)
+  }
+
+  return { active, status, canUndo, canRedo, open, edit, undo, redo, flush }
+})

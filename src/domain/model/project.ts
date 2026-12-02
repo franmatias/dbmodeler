@@ -1,0 +1,213 @@
+
+import * as v from 'valibot'
+
+const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120))
+const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))
+const date = v.pipe(v.string(), v.isoTimestamp())
+const coordinate = v.pipe(v.number(), v.finite(), v.minValue(-100000), v.maxValue(100000))
+export const logicalTypes = ['text', 'integer', 'decimal', 'date', 'datetime', 'boolean'] as const
+const attributeShape = {
+  id, name, kind: v.picklist(['simple', 'composite', 'derived']),
+  isKey: v.boolean(), isUnique: v.boolean(), isMultivalued: v.boolean(), isOptional: v.boolean(),
+  dataType: v.optional(v.picklist(logicalTypes)),
+  derivation: v.optional(v.string()),
+}
+export interface Attribute extends v.InferOutput<v.ObjectSchema<typeof attributeShape, undefined>> {
+  children?: Attribute[]
+}
+const attribute: v.GenericSchema<unknown, Attribute> = v.lazy(() => v.object({
+  ...attributeShape,
+  children: v.optional(v.pipe(v.array(attribute), v.maxLength(100))),
+}))
+const attributes = v.pipe(v.array(attribute), v.maxLength(100))
+const entity = v.object({
+  id, name, weak: v.boolean(), identifyingRelationshipId: v.optional(id),
+  description: v.optional(v.string()), attributes,
+  keyStrategy: v.optional(v.picklist(['natural', 'surrogate'])),
+})
+const end = v.object({
+  entityId: id, role: v.optional(v.pipe(v.string(), v.maxLength(120))),
+  min: v.picklist([0, 1]),
+  max: v.union([v.literal('N'), v.pipe(v.number(), v.integer(), v.minValue(1))]),
+})
+const relationship = v.object({
+  id, name, attributes, identifying: v.optional(v.boolean()),
+  ends: v.tuple([end, end]),
+})
+const er = v.object({
+  entities: v.pipe(v.array(entity), v.maxLength(500)),
+  relationships: v.pipe(v.array(relationship), v.maxLength(1000)),
+})
+const diagram = v.object({
+  id, name, model: v.literal('er'),
+  viewport: v.object({ x: coordinate, y: coordinate, zoom: v.pipe(v.number(), v.minValue(.15), v.maxValue(3)) }),
+  nodes: v.pipe(v.array(v.object({ elementId: id, x: coordinate, y: coordinate })), v.maxLength(1500)),
+  edges: v.pipe(v.array(v.object({ elementId: id })), v.maxLength(1000)),
+})
+const schema = v.object({
+  format: v.literal('dbmodeler-project'), formatVersion: v.literal('1.0.0'),
+  generator: v.object({ name, version: id }),
+  project: v.object({
+    id, name, createdAt: date, updatedAt: date, locale: v.picklist(['es', 'en']),
+    description: v.optional(v.string()), author: v.optional(v.object({ name: v.optional(name) })),
+    tags: v.optional(v.array(name)), license: v.optional(name),
+  }),
+  settings: v.object({
+    sqlDialect: v.picklist(['mysql', 'postgres', 'sqlite', 'oracle']),
+    sql: v.object({
+      quoteIdentifiers: v.boolean(), keywordCase: v.picklist(['upper', 'lower']),
+      comments: v.boolean(), engine: v.picklist(['auto', 'dbml', 'native']),
+    }),
+    naming: v.picklist(['snake_case', 'camelCase', 'PascalCase']),
+    notation: v.object({ preset: v.literal('chenClassic') }),
+    fkSuffix: v.string(), pluralTables: v.boolean(), keyStrategy: v.picklist(['natural', 'surrogate']),
+    isaStrategy: v.picklist(['superAndSubTables', 'singleTable', 'concreteTables']),
+  }),
+  models: v.strictObject({ er }),
+  diagrams: v.pipe(v.array(diagram), v.minLength(1), v.maxLength(20)),
+})
+
+export type ProjectFile = v.InferOutput<typeof schema>
+export type Entity = v.InferOutput<typeof entity>
+export type Relationship = v.InferOutput<typeof relationship>
+export type RelationshipEnd = v.InferOutput<typeof end>
+export type Diagram = v.InferOutput<typeof diagram>
+export const MAX_FILE_BYTES = 5 * 1024 * 1024
+
+export function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  let timestamp = Date.now()
+  for (let index = 5; index >= 0; index--) {
+    bytes[index] = timestamp % 256
+    timestamp = Math.floor(timestamp / 256)
+  }
+  bytes[6] = 0x70 | (bytes[6] & 15)
+  bytes[8] = 0x80 | (bytes[8] & 63)
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
+export function createProject(title: string): ProjectFile {
+  const now = new Date().toISOString()
+  return {
+    format: 'dbmodeler-project',
+    formatVersion: '1.0.0',
+    generator: { name: 'DBModeler', version: '0.1.0' },
+    project: { id: newId(), name: title.trim(), createdAt: now, updatedAt: now, locale: 'es' },
+    settings: {
+      sqlDialect: 'mysql', sql: { quoteIdentifiers: true, keywordCase: 'upper', comments: true, engine: 'auto' },
+      naming: 'snake_case', notation: { preset: 'chenClassic' }, fkSuffix: '_id',
+      pluralTables: false, keyStrategy: 'natural', isaStrategy: 'superAndSubTables',
+    },
+    models: { er: { entities: [], relationships: [] } },
+    diagrams: [{ id: newId(), name: 'Principal', model: 'er', viewport: { x: 0, y: 0, zoom: 1 }, nodes: [], edges: [] }],
+  }
+}
+
+export function copyProject(source: ProjectFile, title: string) {
+  const copy = structuredClone(source)
+  copy.project = { ...copy.project, ...createProject(title).project }
+  return copy
+}
+
+export function createAttribute(title: string): Attribute {
+  return { id: newId(), name: title, kind: 'simple', isKey: false, isOptional: false,
+    isUnique: false, isMultivalued: false, dataType: 'text' }
+}
+
+export function exampleProject() {
+  const project = createProject('Clientes y pedidos')
+  const customer: Entity = { id: newId(), name: 'Cliente', weak: false, attributes: [
+    { ...createAttribute('id_cliente'), isKey: true, dataType: 'integer' },
+    createAttribute('nombre'),
+  ] }
+  const order: Entity = { id: newId(), name: 'Pedido', weak: false, attributes: [
+    { ...createAttribute('id_pedido'), isKey: true, dataType: 'integer' },
+    { ...createAttribute('fecha'), dataType: 'date' },
+  ] }
+  const ordering: Relationship = { id: newId(), name: 'realiza', attributes: [], ends: [
+    { entityId: customer.id, min: 0, max: 'N' }, { entityId: order.id, min: 1, max: 1 },
+  ] }
+  project.models.er = { entities: [customer, order], relationships: [ordering] }
+  project.diagrams[0].nodes = [
+    { elementId: customer.id, x: 160, y: 200 }, { elementId: order.id, x: 560, y: 200 },
+    { elementId: ordering.id, x: 360, y: 200 },
+  ]
+  return project
+}
+
+function checkJson(root: unknown) {
+  const queue = [{ value: root, depth: 0 }]
+  while (queue.length) {
+    const { value, depth } = queue.pop()!
+    if (!value || typeof value !== 'object') continue
+    if (depth > 32) throw new Error('El archivo supera el nivel máximo de anidamiento.')
+    for (const [key, child] of Object.entries(value)) {
+      if (['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error('El archivo contiene una clave JSON no permitida.')
+      if (child !== null && typeof child === 'object') queue.push({ value: child, depth: depth + 1 })
+    }
+  }
+}
+
+export function parseProject(input: string): ProjectFile {
+  if (new TextEncoder().encode(input).length > MAX_FILE_BYTES) throw new Error('El archivo supera los 5 MB.')
+  let raw: unknown
+  try { raw = JSON.parse(input) } catch { throw new Error('El archivo no contiene un JSON válido.') }
+  checkJson(raw)
+  if (raw && typeof raw === 'object' && 'formatVersion' in raw && raw.formatVersion !== '1.0.0') {
+    throw new Error('Esta versión del formato DBModeler todavía no es compatible.')
+  }
+  if (raw && typeof raw === 'object' && ['links', 'outputs', 'integrity'].some((key) => key in raw)) {
+    throw new Error('Esta edición admite archivos de proyecto con modelo ER y sin salidas, enlaces de conversión ni firma de integridad.')
+  }
+  const result = v.safeParse(schema, raw)
+  if (!result.success) {
+    const path = result.issues[0]?.path?.map((part) => part.key).join('.')
+    throw new Error(path ? `Estructura de proyecto incompatible en «${path}».` : 'El documento no tiene un formato de proyecto compatible.')
+  }
+  const document = result.output
+  const { entities, relationships } = document.models.er
+  const ids = new Set([document.project.id])
+  const add = (value: string) => {
+    if (ids.has(value)) throw new Error(`El identificador «${value}» está repetido.`)
+    ids.add(value)
+  }
+  const visit = (items: Attribute[]) => {
+    for (const item of items) {
+      add(item.id)
+      visit(item.children ?? [])
+    }
+  }
+  const entityIds = new Set(entities.map(({ id }) => id))
+  const relationshipIds = new Set(relationships.map(({ id }) => id))
+  const elements = new Set([...entityIds, ...relationshipIds])
+  for (const item of entities) {
+    add(item.id)
+    if (item.identifyingRelationshipId && !relationships.some((rel) =>
+      rel.id === item.identifyingRelationshipId && rel.identifying && rel.ends.some((end) => end.entityId === item.id))) {
+      throw new Error('Una entidad tiene una relación de identificación inválida.')
+    }
+    visit(item.attributes)
+  }
+  for (const item of relationships) {
+    add(item.id)
+    if (item.ends.some(({ entityId }) => !entityIds.has(entityId))) throw new Error('Una relación apunta a una entidad inexistente.')
+    visit(item.attributes)
+  }
+  for (const item of document.diagrams) {
+    add(item.id)
+    const located = new Set<string>()
+    for (const node of item.nodes) {
+      if (!elements.has(node.elementId) || located.has(node.elementId)) throw new Error('El diagrama contiene una posición duplicada o inválida.')
+      located.add(node.elementId)
+    }
+    for (const edge of item.edges) {
+      if (!relationshipIds.has(edge.elementId)) throw new Error('El diagrama contiene una conexión inválida.')
+    }
+  }
+  return document
+}
+
+export function filename(title: string) {
+  return title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/[. ]+$/, '') || 'proyecto'
+}
