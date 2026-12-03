@@ -108,10 +108,26 @@ a { color: inherit; text-decoration: none; }
 .examples-gallery { margin-top: 21px; }
 .examples-gallery > h2 { font-size: 18px; font-weight: 740; }
 .examples-gallery > p, .examples-grid p { font-size: 13px; color: var(--muted); }
-.examples-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 10px; margin-top: 12px; }
-.examples-grid > li { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; border: 1px solid var(--border); background: var(--surface); padding: 11px; border-radius: 9px; }
+.example-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; margin-top: 14px; }
+.example-filters .field { flex: 1 1 160px; }
+.example-filters .field:first-child { flex-basis: 240px; }
+.example-filters .button { min-height: 34px; padding-block: 4px; }
+.example-search { position: relative; }
+.example-search svg { position: absolute; inset-inline-start: 9px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.example-search input[type="search"] { padding-inline-start: 31px; }
+.example-results { margin-top: 9px; }
+.examples-empty { padding-block: 10px; }
+.examples-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr)); gap: 10px; margin-top: 10px; }
+.examples-grid > li { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; border: 1px solid var(--border); background: var(--surface); padding: 12px; border-radius: 9px; }
 .examples-grid h3 { font-weight: 720; }
 .examples-grid .button { margin-top: auto; }
+.example-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.example-level, .example-topics li { border-radius: 5px; padding: 3px 6px; font-size: 11px; line-height: 1.3; }
+.example-level { font-weight: 700; color: var(--accent); background: var(--accent-soft); }
+.example-level[data-level="intermediate"] { color: #683701; background: #fae5c4; }
+.example-level[data-level="advanced"] { color: #4a2d85; background: #e9dffa; }
+.example-topics { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 2px 6px; }
+.example-topics li { color: var(--muted); border: 1px solid var(--border); }
 .star-grain { margin-top: 8px; }
 .diagram-settings-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .color-setting { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; min-width: 0; }
@@ -148,10 +164,26 @@ a { color: inherit; text-decoration: none; }
 .problem-editor { border: 1px solid var(--border); border-radius: 8px; }
 .problem-tools { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--border); }
 .problem-tools [aria-pressed="true"] { background: var(--background); color: var(--accent); }
+.problem-tool-select { display: flex; align-items: center; }
+.problem-tool-select select { min-height: 34px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 13px; }
 .problem-description { min-height: 340px; padding: 16px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.problem-description:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
-.problem-description :is(p, h3, ul, ol) { margin-block: .35em .65em; }
-.problem-description h3 { font-size: 1.18em; font-weight: 720; }
+.problem-description :is(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, img) { margin-block: .35em .65em; }
+.problem-description :is(h1, h2, h3, h4, h5, h6) { font-weight: 750; line-height: 1.25; }
+.problem-description h1 { font-size: 1.85em; }
+.problem-description h2 { font-size: 1.5em; }
+.problem-description h3 { font-size: 1.28em; }
+.problem-description h4 { font-size: 1.12em; }
+.problem-description h6 { font-size: .9em; }
+.problem-description u { text-decoration-line: underline; text-underline-offset: .2em; }
+.problem-description mark[data-annotation] { padding-inline: .12em; border-radius: .2em; box-decoration-break: clone; }
+.problem-description blockquote { border-inline-start: 3px solid var(--accent); padding-inline-start: 12px; }
+.problem-description pre { padding: 10px 12px; background: var(--background); border-radius: 6px; white-space: pre-wrap; }
+.problem-description img, .problem-mermaid img { display: block; max-width: 100%; max-height: 540px; object-fit: contain; }
+.problem-mermaid img { background: white; }
+.problem-previews { display: grid; gap: 8px; padding: 14px; border-top: 1px solid var(--border); }
+.problem-previews h3 { font-weight: 720; }
+.problem-editor-alert { margin: 8px 14px; }
+.problem-print-only { display: none; }
 .problem-description :is(ul, ol) { padding-inline-start: 1.65em; }
 .problem-description ul, .problem-notes { list-style: disc; }
 .problem-description ol { list-style: decimal; }
@@ -161,6 +193,22 @@ a { color: inherit; text-decoration: none; }
 .problem-note-row { display: flex; align-items: center; gap: 4px; }
 .problem-note-row input { flex: 1; min-width: 0; width: 100%; padding: 5px 7px; color: var(--text); border: 1px solid var(--border); border-radius: 5px; }
 @media (max-width: 740px) { .problem-layout { grid-template-columns: minmax(0, 1fr); } }
+@media print {
+  body:has(.problem-layout) { background: white; color: black; }
+  .problem-layout { --background: #fff; --surface: #fff; --border: #ccc; --muted: #444; --text: #111; }
+  body:has(.problem-layout) :is(.editor-page, .project-view, .project-scroll, .problem-layout) {
+    display: block; height: auto; overflow: visible; padding: 0;
+  }
+  body:has(.problem-layout) :is(.topbar, .model-tabs, .problem-layout .actions, .problem-tools,
+    .problem-note-row, #problem-title, #problem-hint) { display: none; }
+  .problem-layout :is(.rel-editor, .problem-editor, .problem-previews) { background: white; color: black; border: 0; padding: 0; }
+  .problem-layout .problem-print-only { display: revert; }
+  .problem-layout h1.problem-print-only { font-size: 22pt; font-weight: bold; margin-bottom: 12pt; }
+  .problem-description { min-height: 0; padding: 0; }
+  .problem-layout aside { margin-top: 20pt; }
+  .problem-layout :is(img, .problem-note-group, pre) { break-inside: avoid; }
+  .problem-description mark[data-annotation] { print-color-adjust: exact; }
+}
 .normalization-import { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .normalization-example-paragraph, .reverse-warnings > p { margin-block-start: 7px; }
 .normalization-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 9px; }

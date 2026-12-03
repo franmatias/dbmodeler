@@ -1,72 +1,31 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { Bold, Italic, Underline, List, ListOrdered, Plus, Save, Trash2 } from 'lucide-vue-next'
+import { ref, watch } from 'vue'
+import { Download, Plus, Printer, Save, Trash2 } from 'lucide-vue-next'
 import ProjectWorkspace from '../../components/ProjectWorkspace.vue'
 import { useProjectWorkspace } from '../../composables/useProjectWorkspace'
 import { MAX_PROBLEM_NOTES, MAX_PROBLEM_NOTE_LENGTH, problemNoteCategories, type ProblemNoteCategory } from '../../domain/model/problemNotes'
-import { sanitizeProblemHtml } from './problemFormatting'
+import { filename } from '../../domain/model/project'
+import { download } from '../../services/download'
+import ProblemEditor from './ProblemEditor.vue'
+import { plainProblemHtml, problemMarkdown } from './problemFormatting'
 
 const props = defineProps<{ id: string }>()
 const { store, loading, error } = useProjectWorkspace(() => props.id)
-const editor = ref<HTMLElement>()
 const draft = ref<Partial<Record<ProblemNoteCategory, string>>>({})
-const formatState = ref<Record<string, boolean>>({})
-const tools = [
-  { command: 'bold', label: 'Negrita', icon: Bold },
-  { command: 'italic', label: 'Cursiva', icon: Italic },
-  { command: 'underline', label: 'Subrayado', icon: Underline },
-  { command: 'insertUnorderedList', label: 'Lista con viñetas', icon: List },
-  { command: 'insertOrderedList', label: 'Lista numerada', icon: ListOrdered },
-]
-let selectionRange: Range | undefined
+watch(() => props.id, () => { draft.value = {} })
 
-watch([editor, () => store.active?.project.id], ([element]) => {
-  const metadata = store.active?.project
-  selectionRange = undefined
-  formatState.value = {}
-  draft.value = {}
-  if (!element || !metadata) return
-  if (metadata.descriptionHtml !== undefined) element.innerHTML = sanitizeProblemHtml(metadata.descriptionHtml)
-  else element.textContent = metadata.description ?? ''
-}, { flush: 'post' })
-
-function trackSelection() {
-  const selection = window.getSelection()
-  if (!editor.value || !selection?.rangeCount || !editor.value.contains(selection.getRangeAt(0).commonAncestorContainer)) return
-  selectionRange = selection.getRangeAt(0).cloneRange()
-  formatState.value = Object.fromEntries(tools.map(({ command }) => [command, document.queryCommandState(command)]))
+function update(descriptionHtml: string, description: string) {
+  store.edit(({ project }) => { Object.assign(project, { description, descriptionHtml }) }, false)
 }
 
-onMounted(() => document.addEventListener('selectionchange', trackSelection))
-onUnmounted(() => document.removeEventListener('selectionchange', trackSelection))
-
-function update() {
-  const element = editor.value
-  if (!element) return
-  const description = element.innerText
-  const descriptionHtml = sanitizeProblemHtml(element.innerHTML)
-  store.edit((project) => { Object.assign(project.project, { description, descriptionHtml }) }, false)
-  trackSelection()
+function exportMarkdown() {
+  const project = store.active?.project
+  if (!project) return
+  const markdown = problemMarkdown(project, project.descriptionHtml ?? plainProblemHtml(project.description ?? ''))
+  download(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }), filename(project.name) + '.md')
 }
 
-function format(command: string, value?: string) {
-  const element = editor.value
-  if (!element) return
-  const range = selectionRange
-  element.focus()
-  const selection = window.getSelection()
-  if (selection && range && element.contains(range.commonAncestorContainer)) {
-    selection.removeAllRanges()
-    selection.addRange(range)
-  }
-  document.execCommand(command, false, value)
-  update()
-}
-
-function paste(event: ClipboardEvent) {
-  const text = event.clipboardData?.getData('text/plain')
-  if (text) document.execCommand('insertText', false, text)
-}
+function printProblem() { window.print() }
 
 function addNote(category: ProblemNoteCategory) {
   const value = draft.value[category]?.trim()
@@ -96,24 +55,15 @@ function removeNote(category: ProblemNoteCategory, index: number) {
       <section class="rel-editor project-work-panel" aria-labelledby="problem-title">
         <div class="rel-section-title">
           <h2 id="problem-title">Enunciado del problema</h2>
-          <button type="button" class="button" @click="store.flush()"><Save :size="16" /> Guardar</button>
-        </div>
-        <div class="problem-editor">
-          <div class="problem-tools" role="group" aria-label="Formato del enunciado">
-            <button type="button" class="button" title="Párrafo" @mousedown.prevent @click="format('formatBlock', 'p')">Párrafo</button>
-            <button type="button" class="button" title="Subtítulo" @mousedown.prevent @click="format('formatBlock', 'h3')">Subtítulo</button>
-            <button v-for="tool in tools" :key="tool.command" type="button" class="icon-button"
-              :aria-label="tool.label" :title="tool.label" :aria-pressed="formatState[tool.command] ?? false"
-              @mousedown.prevent @click="format(tool.command)">
-              <component :is="tool.icon" :size="17" />
-            </button>
-            <button type="button" class="button" @mousedown.prevent @click="format('removeFormat')">Quitar formato</button>
+          <div class="actions">
+            <button type="button" class="button" @click="exportMarkdown"><Download :size="16" /> Descargar Markdown</button>
+            <button type="button" class="button" @click="printProblem"><Printer :size="16" /> Imprimir / PDF</button>
+            <button type="button" class="button" @click="store.flush()"><Save :size="16" /> Guardar</button>
           </div>
-          <div ref="editor" class="problem-description" contenteditable="true" role="textbox"
-            aria-label="Descripción del problema" aria-multiline="true"
-            aria-describedby="problem-hint" data-placeholder="Describe qué datos se necesitan y qué reglas deben cumplirse."
-            @input="update" @paste.prevent="paste" @drop.prevent />
         </div>
+        <h1 class="problem-print-only">{{ store.active.project.name }}</h1>
+        <ProblemEditor :key="store.active.project.id" :project-id="store.active.project.id"
+          :description="store.active.project.description" :html="store.active.project.descriptionHtml" @update="update" />
         <p id="problem-hint" class="muted">El enunciado y las notas se guardan en el proyecto y se incluyen al exportar su JSON.</p>
         <p v-if="store.status === 'error'" class="alert" role="alert">No se pudieron guardar los cambios. Pulsa Guardar para reintentar.</p>
       </section>
@@ -123,6 +73,7 @@ function removeNote(category: ProblemNoteCategory, index: number) {
           <h3>{{ label }}</h3>
           <ul v-if="store.active.project.problemNotes?.[category]?.length" class="problem-notes">
             <li v-for="(note, index) in store.active.project.problemNotes[category]" :key="index">
+              <span class="problem-print-only">{{ note }}</span>
               <div class="problem-note-row">
                 <input type="text" :value="note" :aria-label="`${label}, nota ${index + 1}`"
                   :maxlength="MAX_PROBLEM_NOTE_LENGTH" @input="editNote(category, index, $event)" />

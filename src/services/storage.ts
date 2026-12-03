@@ -77,7 +77,8 @@ export async function writeReverseImport(previous: ProjectFile, imported: ModelS
   const record = await transaction.store.get(id)
   if (!record || record.updatedAt !== updatedAt) throw new Error('El proyecto cambió durante la importación. Vuelve a abrirlo e inténtalo de nuevo.')
   const original = record.document
-  const document = { ...original, ...imported, project: { ...original.project, updatedAt: new Date().toISOString() } }
+  const timestamp = new Date(Math.max(Date.now(), Date.parse(updatedAt) + 1)).toISOString()
+  const document = { ...original, ...imported, project: { ...original.project, updatedAt: timestamp } }
   const backup = preservePrevious ? {
     relationalBackup: undefined,
     reverseBackup: { models: original.models, diagrams: original.diagrams, relationalLayout: original.relationalLayout },

@@ -1,18 +1,41 @@
 
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, BookOpen, Database, FolderOpen, GitFork, GraduationCap, HeartPulse, Plus, ShieldCheck, ShoppingCart, Star, Upload } from 'lucide-vue-next'
+import { ArrowRight, BookOpen, Database, FolderOpen, GitFork, GraduationCap, HeartPulse, Plus, Search, ShieldCheck, ShoppingCart, Star, Upload } from 'lucide-vue-next'
 import ThemePicker from '../../components/ThemePicker.vue'
 import { copyProject, createProject, exampleProject, MAX_FILE_BYTES, parseProject, type ProjectFile } from '../../domain/model/project'
 import { advancedExample } from '../../domain/model/advancedExample'
-import { examples } from '../../domain/model/examples'
+import { difficultyLabels, examples, topicLabels } from '../../domain/model/examples'
 import { deleteProject, listProjects, readProject, writeProject } from '../../services/storage'
 import { es } from '../../i18n/es'
 import { getBounds, getEdges, getNodes } from '../er/diagram'
 
 const router = useRouter()
-const exampleIcons = { library: BookOpen, shop: ShoppingCart, hospital: HeartPulse, university: GraduationCap, sales: Star }
+const exampleIcons: Record<string, typeof BookOpen> = { library: BookOpen, shop: ShoppingCart, hospital: HeartPulse, university: GraduationCap, sales: Star }
+const query = ref('')
+const difficulty = ref<keyof typeof difficultyLabels | ''>('')
+const topic = ref<keyof typeof topicLabels | ''>('')
+const hasExampleFilters = computed(() => Boolean(query.value.trim() || difficulty.value || topic.value))
+const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const searchableExamples = examples.map((example) => ({
+  example,
+  text: normalize([example.name, example.description, difficultyLabels[example.difficulty], ...example.topics.map((key) => topicLabels[key])].join(' ')),
+}))
+const visibleExamples = computed(() => {
+  const terms = normalize(query.value.trim()).split(/\s+/).filter(Boolean)
+  return searchableExamples.filter(({ example, text }) =>
+    (!difficulty.value || example.difficulty === difficulty.value)
+    && (!topic.value || example.topics.includes(topic.value))
+    && terms.every((term) => text.includes(term)),
+  ).map(({ example }) => example)
+})
+
+function resetExampleFilters() {
+  query.value = ''
+  difficulty.value = ''
+  topic.value = ''
+}
 const projects = shallowRef<{ document: ProjectFile; preview: ReturnType<typeof preview> }[]>([])
 const busy = ref(true)
 const error = ref('')
@@ -174,11 +197,40 @@ const dialogTitle = {
       <section class="examples-gallery" aria-labelledby="gallery-title">
         <h2 id="gallery-title">Galería de ejemplos</h2>
         <p>Cada ejemplo se abre como un proyecto editable independiente.</p>
-        <ul class="examples-grid">
-          <li v-for="example in examples" :key="example.id">
-            <span class="empty-icon"><component :is="exampleIcons[example.id]" :size="21" aria-hidden="true" /></span>
+        <div class="example-filters" role="group" aria-label="Buscar y filtrar ejemplos">
+          <label class="field">Buscar ejemplos
+            <span class="example-search">
+              <Search :size="15" aria-hidden="true" />
+              <input v-model="query" type="search" placeholder="Nombre o concepto" />
+            </span>
+          </label>
+          <label class="field">Dificultad
+            <select v-model="difficulty">
+              <option value="">Todas las dificultades</option>
+              <option v-for="(label, value) in difficultyLabels" :key="value" :value="value">{{ label }}</option>
+            </select>
+          </label>
+          <label class="field">Tema
+            <select v-model="topic">
+              <option value="">Todos los temas</option>
+              <option v-for="(label, value) in topicLabels" :key="value" :value="value">{{ label }}</option>
+            </select>
+          </label>
+          <button type="button" class="button" :disabled="!hasExampleFilters" @click="resetExampleFilters">Limpiar filtros</button>
+        </div>
+        <p class="example-results" role="status" aria-live="polite">{{ visibleExamples.length }} de {{ examples.length }} ejemplos</p>
+        <p v-if="!visibleExamples.length" class="examples-empty">Ningún ejemplo coincide con los filtros.</p>
+        <ul v-else class="examples-grid">
+          <li v-for="example in visibleExamples" :key="example.id">
+            <div class="example-card-top">
+              <span class="empty-icon"><component :is="exampleIcons[example.id] ?? GitFork" :size="21" aria-hidden="true" /></span>
+              <span class="example-level" :data-level="example.difficulty">{{ difficultyLabels[example.difficulty] }}</span>
+            </div>
             <h3>{{ example.name }}</h3>
             <p>{{ example.description }}</p>
+            <ul class="example-topics" aria-label="Temas">
+              <li v-for="key in example.topics" :key="key">{{ topicLabels[key] }}</li>
+            </ul>
             <button type="button" class="button" :disabled="busy" :aria-label="'Abrir copia de ' + example.name"
               @click="run(() => saveNew(example.create()))">Abrir como copia <ArrowRight :size="15" /></button>
           </li>

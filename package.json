@@ -15,10 +15,17 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@tiptap/vue-3": "3.35.1",
     "elkjs": "0.12.2",
     "idb": "8.0.3",
     "lucide-vue-next": "0.468.0",
+    "mermaid": "12.4.1",
     "pinia": "3.0.4",
+    "turndown": "7.2.5",
     "valibot": "1.2.0",
     "vue": "3.5.44",
     "vue-router": "4.6.4"
@@ -27,6 +34,7 @@
     "@playwright/test": "1.58.2",
     "@tailwindcss/vite": "4.1.17",
     "@types/node": "24.10.0",
+    "@types/turndown": "5.0.6",
     "@vitejs/plugin-vue": "6.0.4",
     "fake-indexeddb": "6.2.5",
     "tailwindcss": "4.1.17",

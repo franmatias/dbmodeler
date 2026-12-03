@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { Upload } from 'lucide-vue-next'
 import ProjectWorkspace from '../../components/ProjectWorkspace.vue'
 import { useProjectWorkspace } from '../../composables/useProjectWorkspace'
 import { inspectSql, MAX_SQL_BYTES } from '../../domain/model/reverseSql'
+import { inferEr } from '../../domain/model/reverseEr'
 import { columnTypeLabel } from '../../domain/model/relational'
-import { writeRelationalBackup } from '../../services/storage'
+import { writeReverseImport } from '../../services/storage'
+import { makeReverseDiagram } from './reverseDiagram'
 
 const props = defineProps<{ id: string }>()
 const { store, loading, error } = useProjectWorkspace(() => props.id)
@@ -16,7 +18,20 @@ const preview = shallowRef<ReturnType<typeof inspectSql>>()
 const message = ref('')
 const confirmed = ref(false)
 const applying = ref(false)
-const hasExisting = computed(() => !!store.active?.models.relational?.tables.length)
+const inference = computed(() => {
+  const result = preview.value
+  if (result && !result.errors.length) return inferEr(result.model)
+})
+const hasExisting = computed(() => {
+  const project = store.active
+  if (!project) return false
+  if (project.models.relational?.tables.length) return true
+  return Boolean(inference.value?.er && (project.models.er.entities.length || project.diagrams.length > 1
+    || project.diagrams.some((view) => view.notes?.length)))
+})
+
+onBeforeRouteLeave(() => !applying.value)
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || !applying.value)
 const example = `CREATE TABLE autor (
   id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   nombre VARCHAR(100) NOT NULL
@@ -43,7 +58,7 @@ async function openFile(event: Event) {
   const id = props.id
   try {
     const text = await file.text()
-    if (props.id === id) { input.value = text; message.value = '' }
+    if (props.id === id && !applying.value) { input.value = text; message.value = '' }
   } catch { if (props.id === id) message.value = 'No se pudo leer el archivo.' }
 }
 
@@ -55,24 +70,22 @@ function inspect() {
 
 async function apply() {
   const result = preview.value
+  const er = inference.value?.er
   const project = store.active
-  if (!result || result.errors.length || !project || applying.value || (hasExisting.value && !confirmed.value)) return
+  const preservePrevious = hasExisting.value
+  if (!result || result.errors.length || !project || applying.value || (preservePrevious && !confirmed.value)) return
   applying.value = true
   message.value = ''
   try {
-    const existing = project.models.relational
-    if (existing?.tables.length) {
-      await store.flush()
-      if (store.status === 'error') throw new Error('No se pudo guardar el esquema actual.')
-      await writeRelationalBackup(project.project.id, existing)
-      if (store.active !== project) throw new Error('El proyecto cambió durante la importación.')
-    }
-    store.edit((document) => {
-      document.models.relational = result.model
-      delete document.relationalLayout
-    })
     await store.flush()
-    if (store.status === 'error') throw new Error('No se pudo guardar el esquema importado. Usa Reintentar para guardar los cambios.')
+    if (store.status === 'error') throw new Error('No se pudo guardar el proyecto actual.')
+    const diagrams = er ? [await makeReverseDiagram(project, er)] : project.diagrams
+    if (store.active !== project) throw new Error('El proyecto cambió durante la importación.')
+    const saved = await writeReverseImport(project, {
+      models: { er: er ?? project.models.er, relational: result.model }, diagrams, relationalLayout: undefined,
+    }, preservePrevious)
+    store.open(saved.document, saved.checkpoint)
+    applying.value = false
     await router.push({ name: 'relational', params: { id: project.project.id } })
   } catch (reason) { message.value = (reason as Error).message }
   finally { applying.value = false }
@@ -82,7 +95,7 @@ async function apply() {
   <ProjectWorkspace :loading="loading" :error="error">
     <section v-if="store.active" class="rel-editor project-work-panel" aria-label="Ingeniería inversa">
       <div class="rel-section-title"><h2>Ingeniería inversa</h2><button type="button" class="button" :disabled="applying" @click="input = example">Cargar ejemplo SQL</button></div>
-      <p class="muted">Pega un script DDL de MySQL o MariaDB, o selecciona un archivo. El navegador analiza las definiciones y genera un esquema relacional editable. También admite las construcciones compatibles de otros dialectos.</p>
+      <p class="muted">Pega un script DDL de MySQL o MariaDB, o selecciona un archivo. La importación genera el esquema relacional y un diagrama Entidad–relación editable. También admite construcciones compatibles de otros dialectos.</p>
       <details v-if="input === example" open class="reverse-warnings">
         <summary>Enunciado del ejemplo de autores y libros</summary>
         <p>Un catálogo registra el nombre de cada autor y el título de cada libro. Cada libro tiene un único autor obligatorio en este ejercicio. Un autor puede estar registrado aunque todavía no se haya catalogado ningún libro suyo. Distintos libros pueden compartir título.</p>
@@ -120,11 +133,21 @@ async function apply() {
               </li>
             </ul>
           </section>
+          <section v-if="inference?.er" aria-label="Vista previa del modelo Entidad–relación">
+            <h3 class="reverse-title">Modelo Entidad–relación</h3>
+            <p>{{ inference.er.entities.length }} {{ inference.er.entities.length === 1 ? 'entidad' : 'entidades' }}
+              y {{ inference.er.relationships.length }} {{ inference.er.relationships.length === 1 ? 'relación' : 'relaciones' }}.
+              <span v-if="inference.bridgeCount">Se han interpretado {{ inference.bridgeCount }} tablas intermedias como relaciones N:M.</span>
+            </p>
+            <p class="muted">Las claves y la nulabilidad sirven para deducir las cardinalidades iniciales. Revisa las jerarquías y otras reglas de negocio al abrir el diagrama.</p>
+          </section>
+          <p v-else-if="inference?.error" class="alert" role="status">{{ inference.error }} Puedes importar solo el esquema relacional.</p>
           <label v-if="hasExisting" class="check">
-            <input v-model="confirmed" type="checkbox" :disabled="applying" /> Reemplazar el esquema relacional actual y guardar una copia anterior
+            <input v-model="confirmed" type="checkbox" :disabled="applying" />
+            {{ inference?.er ? 'Reemplazar los modelos actuales y guardar una copia anterior' : 'Reemplazar el esquema relacional actual y guardar una copia anterior' }}
           </label>
           <div><button type="button" class="button primary" :disabled="applying || (hasExisting && !confirmed)" @click="apply">
-            {{ applying ? 'Importando…' : 'Importar a Relacional' }}
+            {{ applying ? 'Importando…' : inference?.er ? 'Importar a Relacional y Entidad–relación' : 'Importar solo a Relacional' }}
           </button></div>
         </template>
       </template>

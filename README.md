@@ -39,9 +39,9 @@ En **Mis proyectos**, la galería abre como copia **Biblioteca**, **Tienda**, **
 
 El editor emplea un lienzo SVG y persistencia IndexedDB con `idb`. El formato 1.0.0 admite relaciones binarias y reflexivas, especializaciones, etiquetas, posiciones de atributos y ajustes visuales en Chen.
 
-- **Enunciado** guarda el problema que se quiere modelar. Los ejemplos incluyen sus propias reglas de negocio y el enunciado se exporta con el JSON del proyecto.
+- **Enunciado** admite títulos, listas, citas, resaltados de fondo por categoría, imágenes PNG o SVG y bloques Mermaid con vista previa. El enunciado y las notas de análisis se incluyen en el JSON del proyecto y se pueden exportar a Markdown o imprimir como PDF.
 - **Normalización** permite introducir hasta 14 atributos y declarar dependencias funcionales, por ejemplo `alumno, asignatura → nota`. Calcula claves candidatas, cobertura mínima, cierres, 2FN, 3FN y BCNF, y propone una descomposición a 3FN. La atomicidad de 1FN se declara de forma manual. El ejercicio se guarda con el proyecto.
-- **Ingeniería inversa** analiza DDL pegado o un archivo de hasta 1 MiB. La vista previa muestra el modelo relacional y avisa de las sentencias u opciones que se omiten. Si se reemplaza un esquema, su copia anterior queda disponible en **Relacional**. El análisis se realiza localmente.
+- **Ingeniería inversa** analiza localmente DDL pegado o un archivo de hasta 1 MiB. Previsualiza el esquema relacional y genera también el diagrama Entidad–relación editable. Las claves y la nulabilidad sirven para inferir relaciones y cardinalidades, incluidas las N:M con una tabla intermedia identificable. En **Relacional** puedes recuperar los modelos previos a la importación.
 
 En la pestaña **Relacional** puedes añadir tablas y columnas, establecer nulabilidad y valores por defecto, y configurar claves primarias y foráneas simples o compuestas. Para una clave compuesta, marca las columnas de la primaria en el orden deseado. Las claves foráneas permiten elegir las acciones de borrado y actualización y se comprueba la compatibilidad de tipos.
 

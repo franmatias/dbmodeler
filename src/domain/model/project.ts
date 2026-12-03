@@ -4,6 +4,7 @@ import { relationalSchema, validateRelational } from './relational'
 import { sqlDialects } from './sqlDialects'
 import { algorithms } from '../layout'
 import { MAX_PROBLEM_NOTES, MAX_PROBLEM_NOTE_LENGTH, problemNoteCategories, type ProblemNoteCategory } from './problemNotes'
+import { highlightExampleStatement } from './problemAnnotations'
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120))
 const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))
@@ -179,6 +180,12 @@ export function exampleProject() {
     'Un cliente recién registrado puede tener cero pedidos. Con el tiempo puede realizar varios. Cada pedido pertenece obligatoriamente a un único cliente desde el momento en que se registra.',
     'Comprueba que el diseño admite un cliente con dos pedidos realizados el mismo día y otro cliente sin compras. Representa las claves y los dos extremos de la relación. Convierte el diagrama a relacional y localiza dónde se guarda la referencia al cliente.',
   ].join('\n\n')
+  highlightExampleStatement(project, {
+    entity: ['cliente', 'clientes', 'pedido', 'pedidos'],
+    attribute: ['identificador', 'nombre', 'número', 'fecha'],
+    relationship: ['realizar', 'pertenece'],
+    rule: ['cero pedidos', 'obligatoriamente', 'único'],
+  })
   const customer: Entity = { id: newId(), name: 'Cliente', weak: false, attributes: [
     { ...createAttribute('id_cliente'), isKey: true, dataType: 'integer' },
     createAttribute('nombre'),

@@ -1,4 +1,5 @@
 import { createAttribute, createProject, newId, type Attribute, type Entity, type Relationship, type RelationshipEnd } from './project'
+import { highlightExampleStatement } from './problemAnnotations'
 
 export function advancedExample() {
   const project = createProject('Campus de formación')
@@ -12,6 +13,15 @@ export function advancedExample() {
     'Sesiones y aulas. Cada edición programa al menos una sesión. Cada sesión pertenece a una única edición y tiene identificador propio y hora de inicio. Cada sesión la imparte al menos un docente, y cada docente imparte al menos una sesión. Se registra el aforo de cada aula. Una sesión puede quedar sin aula hasta que se reserve una; un aula puede alojar distintas sesiones en momentos diferentes.',
     'Actividades. Distingue las dos jerarquías y justifica sus restricciones. Localiza la clave parcial de Edición y la restricción exacta del itinerario. Representa los papeles del prerrequisito, los datos de inscripción y los atributos compuesto, multivaluado y derivado. Al convertir a tablas, identifica qué reglas quedan pendientes de comprobar.',
   ].join('\n\n')
+
+  highlightExampleStatement(project, {
+    entity: ['persona', 'personas', 'programa', 'programas', 'módulo', 'módulos', 'sesión', 'sesiones', 'aula', 'aulas'],
+    weak: ['edición', 'ediciones'],
+    attribute: ['identificador', 'correo', 'fecha de nacimiento', 'dirección', 'teléfonos', 'año', 'convocatoria', 'calificación', 'aforo'],
+    relationship: ['incluye', 'inscripción', 'prerrequisito', 'imparte'],
+    hierarchy: ['especializaciones', 'estudiante', 'estudiantes', 'personal', 'docente', 'docentes', 'administración', 'jerarquías'],
+    rule: ['cero o varios', 'entre dos y ocho', 'ambas cosas o ninguna', 'exactamente a una', 'al menos'],
+  })
 
   function attribute(name: string, patch: Partial<Attribute> = {}) {
     return { ...createAttribute(name), ...patch }

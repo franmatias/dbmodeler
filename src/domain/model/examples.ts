@@ -1,5 +1,7 @@
 import { convertEr } from './convert'
-import { createAttribute, createProject, newId, type Attribute, type Entity, type ProjectFile, type Relationship } from './project'
+import { advancedExample } from './advancedExample'
+import { createAttribute, createProject, exampleProject, newId, type Attribute, type Entity, type ProjectFile, type Relationship } from './project'
+import { highlightExampleStatement, type ExampleKeywords } from './problemAnnotations'
 
 type AttributeSpec = Pick<Attribute, 'name'> & Partial<Omit<Attribute, 'id' | 'name'>>
 type EntitySpec = { name: string; x: number; y: number; attributes: AttributeSpec[]; weak?: boolean }
@@ -142,10 +144,151 @@ function sales() {
   return project
 }
 
-export const examples = [
-  { id: 'library', name: 'Biblioteca', description: 'Libros, ejemplares débiles y préstamos de socios.', create: library },
-  { id: 'shop', name: 'Tienda', description: 'Pedidos, productos y cantidades en una relación N:M.', create: shop },
-  { id: 'hospital', name: 'Hospital', description: 'Pacientes, consultas y especialidades.', create: hospital },
-  { id: 'university', name: 'Universidad', description: 'Matrículas, docencia y prerrequisitos reflexivos.', create: university },
-  { id: 'sales', name: 'Ventas en estrella', description: 'Hecho Venta y dimensiones Fecha, Producto, Tienda y Canal. Una fila por línea de tique.', create: sales },
-] as const
+function sportsClub() {
+  return build('Club deportivo', [
+    'Un club quiere consultar a qué equipo pertenece cada deportista y quién lo entrena.',
+    'Cada deportista tiene un identificador y un nombre. Puede inscribirse antes de que le asignen equipo o pertenecer a un único equipo. Un equipo tiene código y nombre, y puede estar vacío o reunir varios deportistas.',
+    'Todo equipo tiene un entrenador responsable. De cada entrenador se guarda su identificador y su nombre. Un entrenador puede estar sin equipo o ser responsable de varios equipos.',
+    'Representa las dos relaciones y comprueba qué referencias admiten un valor nulo.',
+  ].join('\n\n'), [
+    node('Entrenador', 220, 280, [key('id_entrenador'), text('nombre')]),
+    node('Equipo', 640, 280, [key('código'), text('nombre')]),
+    node('Deportista', 1060, 280, [key('id_deportista'), text('nombre')]),
+  ], [
+    link('entrena', 'Entrenador', 'Equipo', 'N', 1),
+    link('pertenece', 'Equipo', 'Deportista', 'N', 1, { bMin: 0 }),
+  ])
+}
+
+function festival() {
+  return build('Festival de música', [
+    'Un festival programa actuaciones en varios escenarios y registra a los artistas que participan.',
+    'Cada escenario tiene un código, un nombre y un aforo. Cada actuación tiene identificador, hora de inicio y un único escenario. Un escenario puede quedar sin actuaciones o albergar varias.',
+    'Cada artista tiene un identificador y un nombre artístico. Una actuación reúne uno o varios artistas, y un artista puede intervenir en varias actuaciones o todavía no tener ninguna. De cada participación se guarda el orden de salida.',
+    'Localiza la tabla asociativa y explica por qué el orden de salida no pertenece únicamente al artista ni a la actuación.',
+  ].join('\n\n'), [
+    node('Escenario', 220, 280, [key('código'), text('nombre'), { name: 'aforo', dataType: 'integer' }]),
+    node('Actuación', 640, 280, [key('id_actuación'), { name: 'inicio', dataType: 'datetime' }]),
+    node('Artista', 1060, 280, [key('id_artista'), text('nombre artístico')]),
+  ], [
+    link('programa', 'Escenario', 'Actuación', 'N', 1),
+    link('participación', 'Actuación', 'Artista', 'N', 'N', { aMin: 1, bMin: 0, attributes: [{ name: 'orden de salida', dataType: 'integer' }] }),
+  ])
+}
+
+function workshop() {
+  return build('Taller de reparaciones', [
+    'Un taller conserva el historial de intervenciones de los vehículos que atiende.',
+    'Cada vehículo se identifica por su matrícula y registra su modelo. Puede no tener intervenciones aún o acumular varias. Una intervención pertenece siempre a un único vehículo y se identifica por su número dentro de ese vehículo.',
+    'De cada intervención se registra la fecha y el diagnóstico. Un mecánico puede realizar cero o más intervenciones. Cada intervención tiene un único mecánico responsable, del que se registra identificador y nombre.',
+    'Comprueba que dos vehículos pueden tener una intervención con el mismo número. Identifica la clave parcial y la referencia que completa su clave.',
+  ].join('\n\n'), [
+    node('Vehículo', 220, 280, [{ ...text('matrícula'), isKey: true }, text('modelo')]),
+    node('Intervención', 640, 280, [key('número'), date('fecha'), text('diagnóstico')], true),
+    node('Mecánico', 1060, 280, [key('id_mecánico'), text('nombre')]),
+  ], [
+    link('identifica', 'Vehículo', 'Intervención', 'N', 1, { identifying: true }),
+    link('realiza', 'Mecánico', 'Intervención', 'N', 1),
+  ])
+}
+
+function hotel() {
+  return build('Reservas hoteleras', [
+    'Una cadena registra qué habitaciones incluye cada reserva, quién la solicita y en qué hotel se aloja.',
+    'Cada hotel tiene identificador y nombre. Cada habitación pertenece a un único hotel y tiene número, tipo y capacidad. Dos hoteles pueden usar el mismo número de habitación. Cada cliente tiene identificador y nombre.',
+    'Cada reserva registra identificador, entrada y salida, y un único cliente. Una reserva incluye al menos una habitación, y una habitación puede aparecer en varias reservas en fechas distintas. Cada asignación guarda la tarifa acordada.',
+    'Representa la clave de la habitación y la relación de asignación. Discute cómo aplicar la regla que impide reservas solapadas para la misma habitación.',
+  ].join('\n\n'), [
+    node('Hotel', 220, 250, [key('id_hotel'), text('nombre')]),
+    node('Habitación', 650, 250, [key('número'), text('tipo'), { name: 'capacidad', dataType: 'integer' }], true),
+    node('Cliente', 220, 650, [key('id_cliente'), text('nombre')]),
+    node('Reserva', 650, 650, [key('id_reserva'), date('entrada'), date('salida')]),
+  ], [
+    link('identifica', 'Hotel', 'Habitación', 'N', 1, { identifying: true }),
+    link('solicita', 'Cliente', 'Reserva', 'N', 1),
+    link('asignación', 'Reserva', 'Habitación', 'N', 'N', { aMin: 1, bMin: 0, attributes: [decimal('tarifa')] }),
+  ])
+}
+
+export const difficultyLabels = { basic: 'Básico', intermediate: 'Intermedio', advanced: 'Avanzado' } as const
+export const topicLabels = {
+  relations: 'Relaciones y cardinalidades', weak: 'Entidades débiles', attributes: 'Atributos',
+  hierarchy: 'Jerarquías', reflexive: 'Relaciones reflexivas', dimensional: 'Modelo dimensional',
+} as const
+
+type GalleryExample = {
+  id: string
+  name: string
+  description: string
+  difficulty: keyof typeof difficultyLabels
+  topics: readonly (keyof typeof topicLabels)[]
+  create: () => ProjectFile
+}
+
+function annotated(example: GalleryExample, keywords: ExampleKeywords): GalleryExample {
+  return { ...example, create() {
+    const project = example.create()
+    highlightExampleStatement(project, keywords)
+    return project
+  } }
+}
+
+export const examples: readonly GalleryExample[] = [
+  { id: 'orders', name: 'Clientes y pedidos', difficulty: 'basic', topics: ['relations', 'attributes'],
+    description: 'Una relación 1:N con participación opcional para el cliente.', create: exampleProject },
+  annotated({ id: 'club', name: 'Club deportivo', difficulty: 'basic', topics: ['relations', 'attributes'],
+    description: 'Equipos, deportistas y entrenadores con asignaciones opcionales.', create: sportsClub }, {
+    entity: ['deportista', 'deportistas', 'equipo', 'equipos', 'entrenador'],
+    attribute: ['identificador', 'código', 'nombre'], relationship: ['pertenece', 'entrena'],
+    rule: ['único equipo', 'puede estar vacío', 'varios equipos'],
+  }),
+  annotated({ id: 'hospital', name: 'Hospital', difficulty: 'basic', topics: ['relations', 'attributes'],
+    description: 'Pacientes, consultas y especialidades.', create: hospital }, {
+    entity: ['paciente', 'pacientes', 'consulta', 'consultas', 'profesional', 'profesionales', 'especialidad'],
+    attribute: ['fecha de nacimiento', 'número de colegiado', 'observaciones'], relationship: ['asignaciones'],
+    rule: ['único paciente', 'único profesional', 'puede incorporar'],
+  }),
+  annotated({ id: 'library', name: 'Biblioteca', difficulty: 'intermediate', topics: ['weak', 'relations'],
+    description: 'Libros, ejemplares débiles y préstamos de socios.', create: library }, {
+    entity: ['libro', 'socio', 'préstamo', 'préstamos'], weak: ['ejemplar', 'ejemplares', 'entidad débil'],
+    attribute: ['ISBN', 'título', 'estado', 'fecha de inicio', 'fecha de devolución', 'clave parcial'],
+    relationship: ['realizado', 'corresponde'], rule: ['único socio', 'único ejemplar', 'varios préstamos'],
+  }),
+  annotated({ id: 'shop', name: 'Tienda', difficulty: 'intermediate', topics: ['relations', 'attributes'],
+    description: 'Pedidos, productos y cantidades en una relación N:M.', create: shop }, {
+    entity: ['cliente', 'pedido', 'producto', 'productos', 'categoría'],
+    attribute: ['correo', 'cantidad', 'precio unitario aplicado', 'precio de catálogo'],
+    relationship: ['pertenecer', 'incluye'], rule: ['al menos un producto', 'como máximo una vez', 'cero o varios pedidos'],
+  }),
+  annotated({ id: 'festival', name: 'Festival de música', difficulty: 'intermediate', topics: ['relations', 'attributes'],
+    description: 'Actuaciones con varios artistas y un orden de salida por participación.', create: festival }, {
+    entity: ['actuación', 'actuaciones', 'escenario', 'escenarios', 'artista', 'artistas'],
+    attribute: ['identificador', 'aforo', 'nombre artístico', 'orden de salida', 'hora de inicio'],
+    relationship: ['participación', 'intervenir'], rule: ['único escenario', 'uno o varios artistas'],
+  }),
+  annotated({ id: 'workshop', name: 'Taller de reparaciones', difficulty: 'intermediate', topics: ['weak', 'relations'],
+    description: 'Intervenciones numeradas por vehículo y asignadas a un mecánico.', create: workshop }, {
+    entity: ['vehículo', 'vehículos', 'mecánico'], weak: ['intervención', 'intervenciones'],
+    attribute: ['matrícula', 'modelo', 'número', 'diagnóstico', 'clave parcial'],
+    relationship: ['realizar', 'pertenece'], rule: ['único vehículo', 'cero o más', 'único mecánico'],
+  }),
+  annotated({ id: 'university', name: 'Universidad', difficulty: 'advanced', topics: ['reflexive', 'attributes', 'relations'],
+    description: 'Matrículas, docencia y prerrequisitos reflexivos.', create: university }, {
+    entity: ['estudiante', 'estudiantes', 'asignatura', 'asignaturas', 'docente'],
+    attribute: ['identificador', 'créditos', 'teléfonos', 'curso académico', 'calificación'],
+    relationship: ['matrícula', 'matricularse', 'prerrequisito'], rule: ['único docente', 'varios estudiantes', 'varias asignaturas'],
+  }),
+  annotated({ id: 'sales', name: 'Ventas en estrella', difficulty: 'advanced', topics: ['dimensional', 'attributes'],
+    description: 'Hecho Venta y dimensiones Fecha, Producto, Tienda y Canal. Una fila por línea de tique.', create: sales }, {
+    entity: ['hecho', 'Fecha', 'Producto', 'Tienda', 'Canal'], attribute: ['unidades', 'importe', 'coste', 'número de tique', 'trimestre'],
+    relationship: ['se vincula'], rule: ['Una fila por línea de tique', 'puede repetirse'],
+  }),
+  { id: 'campus', name: 'Campus de formación', difficulty: 'advanced', topics: ['hierarchy', 'weak', 'reflexive', 'attributes', 'relations'],
+    description: 'Jerarquías de personas, ediciones débiles y cardinalidades exactas.', create: advancedExample },
+  annotated({ id: 'hotel', name: 'Reservas hoteleras', difficulty: 'advanced', topics: ['weak', 'relations', 'attributes'],
+    description: 'Habitaciones identificadas por hotel y tarifas por asignación.', create: hotel }, {
+    entity: ['hotel', 'hoteles', 'reserva', 'reservas', 'cliente'], weak: ['habitación', 'habitaciones'],
+    attribute: ['número', 'capacidad', 'entrada', 'salida', 'tarifa acordada'],
+    relationship: ['asignación', 'solicita'], rule: ['al menos una habitación', 'único hotel', 'reservas solapadas'],
+  }),
+]
