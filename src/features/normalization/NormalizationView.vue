@@ -66,7 +66,7 @@ const label = (item: { left: string[]; right: string[] }) => `${list(item.left)}
       <div class="rel-section-title"><h2>Normalización</h2><button type="button" class="button" @click="demo">Cargar ejemplo de matrícula</button></div>
       <p class="muted">Declara las dependencias funcionales de una relación para encontrar sus claves candidatas, comprobar las formas normales y ensayar una descomposición a 3FN.</p>
       <details v-if="exercise.description" open class="reverse-warnings">
-        <summary>Enunciado del ejemplo de matrícula</summary>
+        <summary>Enunciado del ejercicio</summary>
         <p v-for="paragraph in exercise.description.split('\n\n')" :key="paragraph" class="normalization-example-paragraph">{{ paragraph }}</p>
       </details>
       <div v-if="tables.length" class="normalization-import">

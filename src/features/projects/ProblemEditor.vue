@@ -11,7 +11,7 @@ import { embedProblemImage, maxEmbeddedImages, plainProblemHtml, rasterizeProble
 import { MAX_MERMAID_LENGTH, renderProblemMermaid } from './problemMermaid'
 
 const props = defineProps<{ projectId: string; description?: string; html?: string }>()
-const emit = defineEmits<{ update: [html: string, text: string] }>()
+const emit = defineEmits<{ update: [html: string, text: string]; selection: [text: string] }>()
 const picture = ref<HTMLInputElement>()
 const uploading = ref(false)
 const showHighlights = ref(true)
@@ -49,7 +49,11 @@ const editor = useEditor({
     transformPastedHTML: (html) => sanitizeProblemHtml(html, false),
     handleDrop: (_view, event) => Boolean(event.dataTransfer?.files.length),
   },
-  onTransaction: () => { revision.value++ },
+  onTransaction: ({ editor }) => {
+    revision.value++
+    const { from, to } = editor.state.selection
+    emit('selection', editor.state.doc.textBetween(from, to, ' '))
+  },
   onUpdate: ({ editor }) => emit('update', editor.getHTML(), editor.getText()),
 })
 

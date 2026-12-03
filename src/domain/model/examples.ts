@@ -2,6 +2,7 @@ import { convertEr } from './convert'
 import { advancedExample } from './advancedExample'
 import { createAttribute, createProject, exampleProject, newId, type Attribute, type Entity, type ProjectFile, type Relationship } from './project'
 import { highlightExampleStatement, type ExampleKeywords } from './problemAnnotations'
+import { practiceExamples } from './practiceExamples'
 
 type AttributeSpec = Pick<Attribute, 'name'> & Partial<Omit<Attribute, 'id' | 'name'>>
 type EntitySpec = { name: string; x: number; y: number; attributes: AttributeSpec[]; weak?: boolean }
@@ -257,14 +258,21 @@ export const difficultyLabels = { basic: 'Básico', intermediate: 'Intermedio', 
 export const topicLabels = {
   relations: 'Relaciones y cardinalidades', weak: 'Entidades débiles', attributes: 'Atributos',
   hierarchy: 'Jerarquías', reflexive: 'Relaciones reflexivas', dimensional: 'Modelo dimensional',
+  sql: 'SQL', normalization: 'Dependencias funcionales',
 } as const
 
-type GalleryExample = {
+export const exerciseLabels = {
+  model: 'Modelo resuelto', reverse: 'Ingeniería inversa', normalization: 'Normalización',
+  statement: 'Enunciado sin pistas', annotated: 'Enunciado con resaltados',
+} as const
+
+export type GalleryExample = {
   id: string
   name: string
   description: string
   difficulty: keyof typeof difficultyLabels
   topics: readonly (keyof typeof topicLabels)[]
+  kind?: keyof typeof exerciseLabels
   create: () => ProjectFile
 }
 
@@ -351,4 +359,5 @@ export const examples: readonly GalleryExample[] = [
     attribute: ['código', 'descripción', 'cantidad', 'número', 'fecha de aprobación'],
     relationship: ['inclusión', 'composición'], rule: ['varios conjuntos', 'único componente', 'evitar ciclos'],
   }),
+  ...practiceExamples,
 ]

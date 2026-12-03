@@ -1,6 +1,7 @@
 import TurndownService from 'turndown'
 import { problemNoteCategories } from '../../domain/model/problemNotes'
 import type { ProjectFile } from '../../domain/model/project'
+import { analysisNotesSummary } from '../../domain/model/analysisNotes'
 import { annotationAttributes, isAnnotation, type HighlightedFragment } from '../../domain/model/problemAnnotations'
 export const maxImageData = 700_000
 export const maxEmbeddedImages = 2_500_000
@@ -109,10 +110,13 @@ export function problemMarkdown(project: ProjectFile['project'], html: string) {
       return '![' + alt + '](' + node.getAttribute('src') + ')'
     },
   })
-  const sections = Object.entries(problemNoteCategories).flatMap(([key, label]) => {
+  const sections = analysisNotesSummary(project.analysisNotes).map(({ title, entries }) =>
+    '### ' + title + '\n\n' + entries.map((entry) => '- ' + markdown.escape(entry)).join('\n'),
+  )
+  sections.push(...Object.entries(problemNoteCategories).flatMap(([key, label]) => {
     const notes = project.problemNotes?.[key as keyof typeof problemNoteCategories]?.filter((note) => note.trim()) ?? []
     return notes.length ? ['### ' + label + '\n\n' + notes.map((note) => '- ' + markdown.escape(note)).join('\n')] : []
-  })
+  }))
   const description = markdown.turndown(sanitizeProblemHtml(html))
   const parts = ['# ' + markdown.escape(project.name.replace(/\s+/g, ' ')), description]
   if (sections.length) parts.push('## Notas de análisis', ...sections)

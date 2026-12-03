@@ -4,10 +4,12 @@ import { ClipboardPlus, Download, GitFork, Plus, Printer, Save, Trash2 } from 'l
 import ProjectWorkspace from '../../components/ProjectWorkspace.vue'
 import { useProjectWorkspace } from '../../composables/useProjectWorkspace'
 import { MAX_PROBLEM_NOTES, MAX_PROBLEM_NOTE_LENGTH, problemNoteCategories, type ProblemNoteCategory } from '../../domain/model/problemNotes'
-import { filename } from '../../domain/model/project'
+import { filename, newId } from '../../domain/model/project'
 import { addHighlightsToEr, copyHighlightsToNotes, erCandidates } from '../../domain/model/problemAnalysis'
+import { analysisNameKey, emptyAnalysisNotes, MAX_ANALYSIS_ITEMS, type AnalysisNotes } from '../../domain/model/analysisNotes'
 import { download } from '../../services/download'
 import ProblemEditor from './ProblemEditor.vue'
+import ProblemAnalysisNotes from './ProblemAnalysisNotes.vue'
 import { highlightedFragments, plainProblemHtml, problemMarkdown } from './problemFormatting'
 
 const props = defineProps<{ id: string }>()
@@ -17,6 +19,7 @@ const analysisMessage = ref('')
 const erDialog = ref<HTMLDialogElement>()
 const erDraft = ref(erCandidates([]))
 const erError = ref('')
+const selectedText = ref('')
 const fragments = computed(() => {
   const html = store.active?.project.descriptionHtml
   return html?.includes('data-annotation') ? highlightedFragments(html) : []
@@ -31,7 +34,15 @@ const entityOptions = computed(() => [...new Set([
 const hasErSelection = computed(() => erDraft.value.entities.some(({ include }) => include)
   || erDraft.value.attributes.some(({ owner }) => entityOptions.value.includes(owner))
   || erDraft.value.relationships.some(({ from, to }) => entityOptions.value.includes(from) && entityOptions.value.includes(to)))
-watch(() => props.id, () => { draft.value = {}; analysisMessage.value = ''; erDialog.value?.close() })
+const entityHints = computed(() => [...new Set([
+  ...fragments.value.filter(({ category }) => category === 'entity' || category === 'weak').map(({ text }) => text),
+  ...store.active?.project.problemNotes?.entities ?? [],
+])])
+const attributeHints = computed(() => [...new Set([
+  ...fragments.value.filter(({ category }) => category === 'attribute').map(({ text }) => text),
+  ...store.active?.project.problemNotes?.attributes ?? [],
+])])
+watch(() => props.id, () => { draft.value = {}; selectedText.value = ''; analysisMessage.value = ''; erDialog.value?.close() })
 
 function update(descriptionHtml: string, description: string) {
   store.edit(({ project }) => { Object.assign(project, { description, descriptionHtml }) }, false)
@@ -41,9 +52,24 @@ function addHighlightsToNotes() {
   const marks = fragments.value
   store.edit(({ project }) => {
     const { added, skipped } = copyHighlightsToNotes(project, marks)
+    const candidates = erCandidates(marks).entities
+    if (candidates.length) {
+      const entities = (project.analysisNotes ??= emptyAnalysisNotes()).entities
+      const existing = new Set(entities.map(({ name }) => analysisNameKey(name)))
+      for (const { name } of candidates) {
+        const key = analysisNameKey(name)
+        if (existing.has(key) || entities.length >= MAX_ANALYSIS_ITEMS) continue
+        entities.push({ id: newId(), name, attributes: [] })
+        existing.add(key)
+      }
+    }
     analysisMessage.value = added === 1 ? 'Se añadió 1 nota.' : added ? `Se añadieron ${added} notas.` : 'Sin notas nuevas.'
     if (skipped) analysisMessage.value += ' Se omitieron fragmentos que superan los límites de las notas.'
   }, false)
+}
+
+function updateAnalysisNotes(notes: AnalysisNotes) {
+  store.edit(({ project }) => { project.analysisNotes = notes }, false)
 }
 
 function openErDialog() {
@@ -111,7 +137,8 @@ function removeNote(category: ProblemNoteCategory, index: number) {
         </div>
         <h1 class="problem-print-only">{{ store.active.project.name }}</h1>
         <ProblemEditor :key="store.active.project.id" :project-id="store.active.project.id"
-          :description="store.active.project.description" :html="store.active.project.descriptionHtml" @update="update" />
+          :description="store.active.project.description" :html="store.active.project.descriptionHtml"
+          @update="update" @selection="selectedText = $event" />
         <div class="actions">
           <button type="button" class="button" :disabled="!fragments.length" @click="addHighlightsToNotes"><ClipboardPlus :size="16" /> Añadir resaltados a las notas</button>
           <button type="button" class="button" :disabled="!canAddToEr" @click="openErDialog"><GitFork :size="16" /> Añadir resaltados al modelo ER</button>
@@ -122,6 +149,10 @@ function removeNote(category: ProblemNoteCategory, index: number) {
       </section>
       <aside class="rel-editor project-work-panel" aria-labelledby="problem-notes-title">
         <div class="rel-section-title"><h2 id="problem-notes-title">Notas de análisis</h2></div>
+        <ProblemAnalysisNotes :key="store.active.project.id" :notes="store.active.project.analysisNotes"
+          :selection="selectedText" :entity-hints="entityHints" :attribute-hints="attributeHints" @update="updateAnalysisNotes" />
+        <details class="analysis-free-notes" open>
+          <summary>Notas libres y fragmentos</summary>
         <section v-for="(label, category) in problemNoteCategories" :key="category" class="problem-note-group" :aria-label="label">
           <h3>{{ label }}</h3>
           <ul v-if="store.active.project.problemNotes?.[category]?.length" class="problem-notes">
@@ -143,6 +174,7 @@ function removeNote(category: ProblemNoteCategory, index: number) {
               title="Añadir nota" :disabled="!draft[category]?.trim()"><Plus :size="17" /></button>
           </form>
         </section>
+        </details>
       </aside>
       <dialog ref="erDialog" class="dialog problem-insert-dialog" aria-labelledby="problem-er-title">
         <form @submit.prevent="applyErSelection">

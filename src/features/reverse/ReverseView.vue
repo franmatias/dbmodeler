@@ -46,8 +46,16 @@ CREATE TABLE libro (
 );
 CREATE INDEX idx_libro_titulo ON libro (titulo);`
 
-watch(input, () => { preview.value = undefined; confirmed.value = false; message.value = '' }, { flush: 'sync' })
-watch(() => props.id, () => { input.value = ''; preview.value = undefined; confirmed.value = false; message.value = '' })
+watch(input, (sql) => {
+  preview.value = undefined
+  confirmed.value = false
+  message.value = ''
+  const project = store.active?.project
+  if (project?.id === props.id && project.exerciseKind === 'reverse' && project.reverseSql !== sql) {
+    store.edit(({ project }) => { project.reverseSql = sql }, false)
+  }
+}, { flush: 'sync' })
+watch(() => store.active?.project.id, () => { input.value = store.active?.project.reverseSql ?? '' }, { immediate: true })
 
 async function openFile(event: Event) {
   const field = event.target as HTMLInputElement
@@ -101,8 +109,12 @@ async function apply() {
         <p>Un catálogo registra el nombre de cada autor y el título de cada libro. Cada libro tiene un único autor obligatorio en este ejercicio. Un autor puede estar registrado aunque todavía no se haya catalogado ningún libro suyo. Distintos libros pueden compartir título.</p>
         <p>Antes de importar, identifica ambas claves primarias y la columna que conecta las tablas. Comprueba qué sucede si se intenta borrar un autor con libros y qué papel cumple el índice de títulos. Al revisar el resultado, verifica que se admiten varios libros del mismo autor.</p>
       </details>
+      <details v-if="store.active.project.exerciseKind === 'reverse' && store.active.project.description" open class="reverse-warnings">
+        <summary>Enunciado del ejercicio</summary>
+        <p v-for="(paragraph, index) in store.active.project.description.split('\n\n')" :key="index">{{ paragraph }}</p>
+      </details>
       <form class="project-work-panel" @submit.prevent="inspect">
-        <label class="field">Script SQL<textarea v-model="input" class="reverse-sql" rows="11" :disabled="applying"
+        <label class="field">Script SQL<textarea v-model="input" class="reverse-sql" rows="11" :maxlength="MAX_SQL_BYTES" :disabled="applying"
           placeholder="CREATE TABLE …" spellcheck="false" /></label>
         <div class="actions">
           <label class="button file-button"><Upload :size="16" />Abrir archivo SQL<input type="file" accept=".sql,.ddl,.txt,text/plain" :disabled="applying" @change="openFile" /></label>

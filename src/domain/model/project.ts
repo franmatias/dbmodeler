@@ -5,6 +5,7 @@ import { sqlDialects } from './sqlDialects'
 import { algorithms } from '../layout'
 import { MAX_PROBLEM_NOTES, MAX_PROBLEM_NOTE_LENGTH, problemNoteCategories, type ProblemNoteCategory } from './problemNotes'
 import { highlightExampleStatement } from './problemAnnotations'
+import { analysisNotesSchema } from './analysisNotes'
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120))
 const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))
@@ -90,6 +91,9 @@ const schema = v.object({
   project: v.object({
     id, name, createdAt: date, updatedAt: date, locale: v.picklist(['es', 'en']),
     description: v.optional(v.string()), descriptionHtml: v.optional(v.string()),
+    analysisNotes: v.optional(analysisNotesSchema),
+    exerciseKind: v.optional(v.picklist(['reverse', 'normalization', 'statement', 'annotated'])),
+    reverseSql: v.optional(v.pipe(v.string(), v.maxLength(1048576))),
     problemNotes: v.optional(v.record(
       v.picklist(Object.keys(problemNoteCategories) as ProblemNoteCategory[]),
       v.pipe(v.array(v.pipe(v.string(), v.maxLength(MAX_PROBLEM_NOTE_LENGTH))), v.maxLength(MAX_PROBLEM_NOTES)),

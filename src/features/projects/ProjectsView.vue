@@ -6,7 +6,7 @@ import { ArrowRight, BookOpen, Database, FolderOpen, GitFork, GraduationCap, Hea
 import ThemePicker from '../../components/ThemePicker.vue'
 import { copyProject, createProject, exampleProject, MAX_FILE_BYTES, parseProject, type ProjectFile } from '../../domain/model/project'
 import { advancedExample } from '../../domain/model/advancedExample'
-import { difficultyLabels, examples, topicLabels } from '../../domain/model/examples'
+import { difficultyLabels, examples, exerciseLabels, topicLabels } from '../../domain/model/examples'
 import { deleteProject, listProjects, readProject, writeProject } from '../../services/storage'
 import { es } from '../../i18n/es'
 import { getBounds, getEdges, getNodes } from '../er/diagram'
@@ -16,17 +16,20 @@ const exampleIcons: Record<string, typeof BookOpen> = { library: BookOpen, shop:
 const query = ref('')
 const difficulty = ref<keyof typeof difficultyLabels | ''>('')
 const topic = ref<keyof typeof topicLabels | ''>('')
-const hasExampleFilters = computed(() => Boolean(query.value.trim() || difficulty.value || topic.value))
+const exerciseType = ref<keyof typeof exerciseLabels | ''>('')
+const hasExampleFilters = computed(() => Boolean(query.value.trim() || difficulty.value || topic.value || exerciseType.value))
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 const searchableExamples = examples.map((example) => ({
   example,
-  text: normalize([example.name, example.description, difficultyLabels[example.difficulty], ...example.topics.map((key) => topicLabels[key])].join(' ')),
+  text: normalize([example.name, example.description, difficultyLabels[example.difficulty],
+    exerciseLabels[example.kind ?? 'model'], ...example.topics.map((key) => topicLabels[key])].join(' ')),
 }))
 const visibleExamples = computed(() => {
   const terms = normalize(query.value.trim()).split(/\s+/).filter(Boolean)
   return searchableExamples.filter(({ example, text }) =>
     (!difficulty.value || example.difficulty === difficulty.value)
     && (!topic.value || example.topics.includes(topic.value))
+    && (!exerciseType.value || (example.kind ?? 'model') === exerciseType.value)
     && terms.every((term) => text.includes(term)),
   ).map(({ example }) => example)
 })
@@ -35,6 +38,7 @@ function resetExampleFilters() {
   query.value = ''
   difficulty.value = ''
   topic.value = ''
+  exerciseType.value = ''
 }
 const projects = shallowRef<{ document: ProjectFile; preview: ReturnType<typeof preview> }[]>([])
 const busy = ref(true)
@@ -77,7 +81,9 @@ function edit(kind: typeof action.value, project?: ProjectFile) {
 }
 
 async function open(project: ProjectFile) {
-  const view = project.project.tags?.includes('esquema-estrella') && project.models.relational ? 'relational' : 'er'
+  const kind = project.project.exerciseKind
+  const view = kind === 'reverse' || kind === 'normalization' ? kind : kind ? 'problem'
+    : project.project.tags?.includes('esquema-estrella') && project.models.relational ? 'relational' : 'er'
   await router.push({ name: view, params: { id: project.project.id } })
 }
 
@@ -216,6 +222,12 @@ const dialogTitle = {
               <option v-for="(label, value) in topicLabels" :key="value" :value="value">{{ label }}</option>
             </select>
           </label>
+          <label class="field">Tipo de ejercicio
+            <select v-model="exerciseType">
+              <option value="">Todos los tipos</option>
+              <option v-for="(label, value) in exerciseLabels" :key="value" :value="value">{{ label }}</option>
+            </select>
+          </label>
           <button type="button" class="button" :disabled="!hasExampleFilters" @click="resetExampleFilters">Limpiar filtros</button>
         </div>
         <p class="example-results" role="status" aria-live="polite">{{ visibleExamples.length }} de {{ examples.length }} ejemplos</p>
@@ -229,6 +241,7 @@ const dialogTitle = {
             <h3>{{ example.name }}</h3>
             <p>{{ example.description }}</p>
             <ul class="example-topics" aria-label="Temas">
+              <li v-if="example.kind">{{ exerciseLabels[example.kind] }}</li>
               <li v-for="key in example.topics" :key="key">{{ topicLabels[key] }}</li>
             </ul>
             <button type="button" class="button" :disabled="busy" :aria-label="'Abrir copia de ' + example.name"
