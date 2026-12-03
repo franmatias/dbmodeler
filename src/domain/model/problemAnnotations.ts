@@ -10,6 +10,7 @@ export const annotations = {
 } as const
 
 export type Annotation = keyof typeof annotations
+export type HighlightedFragment = { category: Annotation; text: string }
 export type ExampleKeywords = Partial<Record<Annotation, readonly string[]>>
 
 export function isAnnotation(value: string): value is Annotation {

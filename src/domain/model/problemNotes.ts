@@ -2,6 +2,7 @@ export const problemNoteCategories = {
   entities: 'Entidades',
   attributes: 'Atributos',
   relationships: 'Relaciones',
+  hierarchies: 'Jerarquías',
   rules: 'Reglas y cardinalidades',
   questions: 'Dudas y observaciones',
 } as const

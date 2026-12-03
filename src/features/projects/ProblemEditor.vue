@@ -4,15 +4,22 @@ import { Mark } from '@tiptap/core'
 import { EditorContent, useEditor } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
-import { Bold, Italic, Underline, Strikethrough, List, ListOrdered, Quote, Code2, ImagePlus, Redo2, Undo2 } from 'lucide-vue-next'
+import { Bold, Italic, Underline, Strikethrough, List, ListOrdered, Quote, Code2, Highlighter, ImagePlus, Redo2, Undo2 } from 'lucide-vue-next'
 import ProblemMermaid from './ProblemMermaid.vue'
 import { annotationAttributes, annotations, isAnnotation } from '../../domain/model/problemAnnotations'
-import { embedProblemImage, maxEmbeddedImages, plainProblemHtml, sanitizeProblemHtml } from './problemFormatting'
+import { embedProblemImage, maxEmbeddedImages, plainProblemHtml, rasterizeProblemImage, sanitizeProblemHtml } from './problemFormatting'
+import { MAX_MERMAID_LENGTH, renderProblemMermaid } from './problemMermaid'
 
 const props = defineProps<{ projectId: string; description?: string; html?: string }>()
 const emit = defineEmits<{ update: [html: string, text: string] }>()
 const picture = ref<HTMLInputElement>()
 const uploading = ref(false)
+const showHighlights = ref(true)
+const mermaidDialog = ref<HTMLDialogElement>()
+const mermaidCode = ref('')
+const mermaidError = ref('')
+const renderingMermaid = ref(false)
+let mermaidPosition = 0
 const message = ref('')
 const revision = ref(0)
 const headings = [1, 2, 3, 4, 5, 6] as const
@@ -76,9 +83,23 @@ function setHeading(event: Event) {
 function setAnnotation(event: Event) {
   const field = event.target as HTMLSelectElement
   const tag = field.value
-  if (isAnnotation(tag)) editor.value?.chain().focus().setMark('semanticHighlight', { annotation: tag }).run()
+  if (isAnnotation(tag)) {
+    showHighlights.value = true
+    editor.value?.chain().focus().setMark('semanticHighlight', { annotation: tag }).run()
+  }
   else if (tag === 'clear') editor.value?.chain().focus().unsetMark('semanticHighlight').run()
   field.value = ''
+}
+
+function insertImage(src: string, alt: string, position: number) {
+  const instance = editor.value
+  if (!instance || instance.isDestroyed) return
+  let used = 0
+  instance.state.doc.descendants((node) => { if (node.type.name === 'image') used += node.attrs.src?.length ?? 0 })
+  if (used + src.length > maxEmbeddedImages) throw new Error('El enunciado ha alcanzado su límite de imágenes. Elimina una o inserta una más pequeña.')
+  if (!instance.chain().focus().insertContentAt(position, { type: 'image', attrs: { src, alt } }).run()) {
+    throw new Error('No se pudo insertar la imagen en esta posición.')
+  }
 }
 
 async function addImage(event: Event) {
@@ -93,12 +114,7 @@ async function addImage(event: Event) {
   try {
     const src = await embedProblemImage(file)
     if (instance.isDestroyed || props.projectId !== projectId) return
-    let used = 0
-    instance.state.doc.descendants((node) => { if (node.type.name === 'image') used += node.attrs.src?.length ?? 0 })
-    if (used + src.length > maxEmbeddedImages) throw new Error('El enunciado ha alcanzado su límite de imágenes. Elimina una o inserta una más pequeña.')
-    instance.chain().focus().insertContentAt(instance.state.selection.to, {
-      type: 'image', attrs: { src, alt: file.name.replace(/\.[^.]+$/, '').slice(0, 250) },
-    }).run()
+    insertImage(src, file.name.replace(/\.[^.]+$/, '').slice(0, 250), instance.state.selection.to)
   } catch (reason) { if (!instance.isDestroyed && props.projectId === projectId) message.value = (reason as Error).message }
   finally { uploading.value = false }
 }
@@ -106,15 +122,35 @@ async function addImage(event: Event) {
 function addMermaid() {
   const instance = editor.value
   if (!instance) return
-  instance.chain().focus().insertContentAt(instance.state.selection.to, [
-    { type: 'codeBlock', attrs: { language: 'mermaid' }, content: [{ type: 'text', text: 'flowchart LR\n    A[Cliente] --> B[Pedido]' }] },
-    { type: 'paragraph' },
-  ]).run()
+  mermaidPosition = instance.state.selection.to
+  mermaidCode.value = ''
+  mermaidError.value = ''
+  mermaidDialog.value?.showModal()
+}
+
+async function insertMermaid() {
+  const instance = editor.value
+  if (!instance || renderingMermaid.value) return
+  renderingMermaid.value = true
+  mermaidError.value = ''
+  const projectId = props.projectId
+  try {
+    const src = await rasterizeProblemImage(await renderProblemMermaid(mermaidCode.value), '#fff')
+    if (instance.isDestroyed || props.projectId !== projectId) return
+    insertImage(src, 'Diagrama Mermaid del enunciado', mermaidPosition)
+    mermaidDialog.value?.close()
+    instance.commands.focus()
+  } catch (reason) { mermaidError.value = (reason as Error).message }
+  finally { renderingMermaid.value = false }
+}
+
+function cancelMermaid(event: Event) {
+  if (renderingMermaid.value) event.preventDefault()
 }
 </script>
 
 <template>
-  <div v-if="editor" class="problem-editor" :data-editor-revision="revision">
+  <div v-if="editor" class="problem-editor" :class="{ 'problem-highlights-hidden': !showHighlights }" :data-editor-revision="revision">
     <div class="problem-tools" role="group" aria-label="Formato del enunciado" @mousedown.self.prevent>
       <label class="problem-tool-select">
         <span class="sr-only">Estilo de párrafo</span>
@@ -135,6 +171,8 @@ function addMermaid() {
           <option value="clear">Quitar resaltado</option>
         </select>
       </label>
+      <button type="button" class="icon-button" aria-label="Mostrar resaltados" title="Mostrar u ocultar resaltados"
+        :aria-pressed="showHighlights" @mousedown.prevent @click="showHighlights = !showHighlights"><Highlighter :size="17" /></button>
       <button type="button" class="icon-button" aria-label="Lista con viñetas" title="Lista con viñetas" :aria-pressed="editor.isActive('bulletList')" @mousedown.prevent @click="editor.chain().focus().toggleBulletList().run()"><List :size="17" /></button>
       <button type="button" class="icon-button" aria-label="Lista numerada" title="Lista numerada" :aria-pressed="editor.isActive('orderedList')" @mousedown.prevent @click="editor.chain().focus().toggleOrderedList().run()"><ListOrdered :size="17" /></button>
       <button type="button" class="icon-button" aria-label="Cita" title="Cita" :aria-pressed="editor.isActive('blockquote')" @mousedown.prevent @click="editor.chain().focus().toggleBlockquote().run()"><Quote :size="17" /></button>
@@ -151,5 +189,21 @@ function addMermaid() {
       <h3>Diagramas Mermaid</h3>
       <ProblemMermaid v-for="(source, index) in diagrams" :key="index" :source="source" />
     </section>
+    <dialog ref="mermaidDialog" class="dialog problem-insert-dialog" aria-labelledby="problem-mermaid-title" @cancel="cancelMermaid">
+      <form @submit.prevent="insertMermaid">
+        <h2 id="problem-mermaid-title">Insertar diagrama Mermaid</h2>
+        <label class="field">Código Mermaid
+          <textarea v-model="mermaidCode" rows="9" :maxlength="MAX_MERMAID_LENGTH" :disabled="renderingMermaid"
+            spellcheck="false" autofocus placeholder="flowchart LR" />
+        </label>
+        <p v-if="mermaidError" class="alert" role="alert">{{ mermaidError }}</p>
+        <div class="dialog-actions">
+          <button type="button" class="button" :disabled="renderingMermaid" @click="mermaidDialog?.close()">Cancelar</button>
+          <button type="submit" class="button primary" :disabled="!mermaidCode.trim() || renderingMermaid">
+            {{ renderingMermaid ? 'Representando…' : 'Insertar imagen' }}
+          </button>
+        </div>
+      </form>
+    </dialog>
   </div>
 </template>

@@ -1,7 +1,7 @@
 import TurndownService from 'turndown'
 import { problemNoteCategories } from '../../domain/model/problemNotes'
 import type { ProjectFile } from '../../domain/model/project'
-import { annotationAttributes, isAnnotation } from '../../domain/model/problemAnnotations'
+import { annotationAttributes, isAnnotation, type HighlightedFragment } from '../../domain/model/problemAnnotations'
 export const maxImageData = 700_000
 export const maxEmbeddedImages = 2_500_000
 export const isEmbeddedPng = (url: string) => url.length <= maxImageData && /^data:image\/png;base64,[\w+/]+=*$/i.test(url)
@@ -56,11 +56,27 @@ export function plainProblemHtml(text: string) {
   }).join('')
 }
 
+export function highlightedFragments(html: string): HighlightedFragment[] {
+  const parsed = document.createElement('template')
+  parsed.innerHTML = sanitizeProblemHtml(html, false)
+  const fragments: HighlightedFragment[] = []
+  for (const mark of parsed.content.querySelectorAll('mark[data-annotation]')) {
+    const category = mark.getAttribute('data-annotation') ?? ''
+    const text = mark.textContent.replace(/\s+/gu, ' ').trim()
+    if (text && isAnnotation(category)) fragments.push({ category, text })
+  }
+  return fragments
+}
+
 export async function embedProblemImage(file: File) {
   const extension = file.name.split('.').at(-1)?.toLowerCase()
   if (!['png', 'svg'].includes(extension ?? '')) throw new Error('Selecciona una imagen PNG o SVG.')
   if (file.size > 2 * 1024 * 1024) throw new Error('La imagen supera los 2 MiB.')
-  const url = URL.createObjectURL(new Blob([file], { type: extension === 'svg' ? 'image/svg+xml' : 'image/png' }))
+  return rasterizeProblemImage(new Blob([file], { type: extension === 'svg' ? 'image/svg+xml' : 'image/png' }))
+}
+
+export async function rasterizeProblemImage(blob: Blob, background?: string) {
+  const url = URL.createObjectURL(blob)
   try {
     const image = new Image()
     image.src = url
@@ -70,7 +86,12 @@ export async function embedProblemImage(file: File) {
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const context = canvas.getContext('2d')!
+    if (background) {
+      context.fillStyle = background
+      context.fillRect(0, 0, canvas.width, canvas.height)
+    }
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
     const data = canvas.toDataURL('image/png')
     if (!isEmbeddedPng(data)) throw new Error('La imagen es demasiado compleja. Prueba a reducir su tamaño antes de insertarla.')
     return data

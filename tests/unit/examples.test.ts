@@ -4,7 +4,7 @@ import { advancedExample } from '../../src/domain/model/advancedExample'
 import { exampleProject, parseProject } from '../../src/domain/model/project'
 
 it('abre cada ejemplo con nuevos identificadores y modelos válidos', () => {
-  expect(examples).toHaveLength(11)
+  expect(examples).toHaveLength(14)
   expect(new Set(examples.map(({ difficulty }) => difficulty))).toEqual(new Set(Object.keys(difficultyLabels)))
   for (const project of [exampleProject(), advancedExample(), ...examples.map((example) => example.create())]) {
     expect(project.project.description?.split('\n\n').length).toBeGreaterThanOrEqual(4)
@@ -17,7 +17,7 @@ it('abre cada ejemplo con nuevos identificadores y modelos válidos', () => {
     const second = parseProject(JSON.stringify(example.create()))
     expect(first.project.id).not.toBe(second.project.id)
     expect(first.models.er.entities[0].id).not.toBe(second.models.er.entities[0].id)
-    if (!['orders', 'campus'].includes(example.id)) expect(first.models.relational?.tables.length).toBeGreaterThanOrEqual(3)
+    if (!['orders', 'campus'].includes(example.id)) expect(first.models.relational?.tables.length).toBeGreaterThanOrEqual(2)
     if (example.id === 'sales') {
       const fact = first.models.relational?.tables.find(({ name }) => name === 'venta')
       expect(fact?.foreignKeys).toHaveLength(4)

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { renderProblemMermaid } from './problemMermaid'
 
 const props = defineProps<{ source: string }>()
 const image = ref('')
 const error = ref('')
-let configured = false
 
 watch(() => props.source, (source, _, cleanup) => {
   let current = true
@@ -14,20 +14,9 @@ watch(() => props.source, (source, _, cleanup) => {
   const timer = window.setTimeout(async () => {
     try {
       if (!source.trim()) return
-      if (source.length > 10_000) {
-        error.value = 'El diagrama supera los 10 000 caracteres.'
-        return
-      }
-      const { default: mermaid } = await import('mermaid')
+      const svg = await renderProblemMermaid(source)
       if (!current) return
-      if (!configured) {
-        mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', htmlLabels: false,
-          suppressErrorRendering: true, maxTextSize: 10_000 })
-        configured = true
-      }
-      const { svg } = await mermaid.render('problem-mermaid-' + crypto.randomUUID(), source)
-      if (!current) return
-      url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
+      url = URL.createObjectURL(svg)
       image.value = url
     } catch { if (current) error.value = 'No se pudo representar el diagrama. Revisa la sintaxis Mermaid.' }
   }, 350)

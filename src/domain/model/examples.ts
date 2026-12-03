@@ -210,6 +210,49 @@ function hotel() {
   ])
 }
 
+function museum() {
+  return build('Museo y salas', [
+    'Un museo organiza su colección permanente y quiere localizar cada obra.',
+    'Cada sala se identifica por su código y tiene un nombre y una planta. Puede estar vacía o exponer varias obras.',
+    'Cada obra tiene un número de inventario y un título. Puede estar en almacén o estar expuesta en una única sala.',
+    'Representa la relación de exposición. Comprueba qué columna queda vacía mientras una obra está en almacén.',
+  ].join('\n\n'), [
+    node('Sala', 220, 280, [key('código'), text('nombre'), { name: 'planta', dataType: 'integer' }]),
+    node('Obra', 650, 280, [key('inventario'), text('título')]),
+  ], [link('expone', 'Sala', 'Obra', 'N', 1, { bMin: 0 })])
+}
+
+function radio() {
+  return build('Radio comunitaria', [
+    'Una emisora registra sus programas, las emisiones concretas y las personas que presentan cada programa.',
+    'Cada programa tiene código y título. Puede registrar varias emisiones o ninguna. Cada emisión tiene identificador, fecha y hora y corresponde a un único programa.',
+    'Cada presentador tiene identificador y nombre. Un programa puede contar con varios presentadores o estar pendiente de asignación. Un presentador puede participar en varios programas. En cada participación se acuerda una función editorial.',
+    'Convierte el modelo a tablas y comprueba dónde se guarda la función editorial sin duplicar presentadores ni emisiones.',
+  ].join('\n\n'), [
+    node('Emisión', 220, 280, [key('id_emisión'), { name: 'inicio', dataType: 'datetime' }]),
+    node('Programa', 650, 280, [key('código'), text('título')]),
+    node('Presentador', 1080, 280, [key('id_presentador'), text('nombre')]),
+  ], [
+    link('se emite', 'Programa', 'Emisión', 'N', 1),
+    link('participación', 'Programa', 'Presentador', 'N', 'N', { bMin: 0, attributes: [text('función editorial')] }),
+  ])
+}
+
+function assembly() {
+  return build('Fabricación de componentes', [
+    'Una fábrica necesita conocer la composición de sus productos y registrar las revisiones de diseño.',
+    'Cada componente tiene un código y una descripción. Un componente puede ser una pieza simple o incluir varios componentes. Una misma pieza puede utilizarse en varios conjuntos. Por cada inclusión se registra la cantidad necesaria.',
+    'Cada revisión se identifica por su número dentro del componente y registra la fecha de aprobación. Un componente puede no tener revisiones todavía o tener varias. Una revisión pertenece a un único componente.',
+    'Distingue los roles de conjunto y pieza en la relación reflexiva. Identifica la clave parcial de una revisión y analiza cómo evitar ciclos de composición.',
+  ].join('\n\n'), [
+    node('Componente', 300, 240, [key('código'), text('descripción')]),
+    node('Revisión', 300, 650, [key('número'), date('fecha de aprobación')], true),
+  ], [
+    link('composición', 'Componente', 'Componente', 'N', 'N', { bMin: 0, roles: ['conjunto', 'pieza'], attributes: [{ name: 'cantidad', dataType: 'integer' }] }),
+    link('identifica', 'Componente', 'Revisión', 'N', 1, { identifying: true }),
+  ])
+}
+
 export const difficultyLabels = { basic: 'Básico', intermediate: 'Intermedio', advanced: 'Avanzado' } as const
 export const topicLabels = {
   relations: 'Relaciones y cardinalidades', weak: 'Entidades débiles', attributes: 'Atributos',
@@ -242,6 +285,11 @@ export const examples: readonly GalleryExample[] = [
     attribute: ['identificador', 'código', 'nombre'], relationship: ['pertenece', 'entrena'],
     rule: ['único equipo', 'puede estar vacío', 'varios equipos'],
   }),
+  annotated({ id: 'museum', name: 'Museo y salas', difficulty: 'basic', topics: ['relations', 'attributes'],
+    description: 'Obras en exposición y en almacén con una referencia opcional.', create: museum }, {
+    entity: ['sala', 'salas', 'obra', 'obras'], attribute: ['código', 'nombre', 'planta', 'número de inventario', 'título'],
+    relationship: ['exposición', 'expuesta'], rule: ['puede estar vacía', 'varias obras', 'única sala'],
+  }),
   annotated({ id: 'hospital', name: 'Hospital', difficulty: 'basic', topics: ['relations', 'attributes'],
     description: 'Pacientes, consultas y especialidades.', create: hospital }, {
     entity: ['paciente', 'pacientes', 'consulta', 'consultas', 'profesional', 'profesionales', 'especialidad'],
@@ -272,6 +320,12 @@ export const examples: readonly GalleryExample[] = [
     attribute: ['matrícula', 'modelo', 'número', 'diagnóstico', 'clave parcial'],
     relationship: ['realizar', 'pertenece'], rule: ['único vehículo', 'cero o más', 'único mecánico'],
   }),
+  annotated({ id: 'radio', name: 'Radio comunitaria', difficulty: 'intermediate', topics: ['relations', 'attributes'],
+    description: 'Emisiones de programas y funciones acordadas con sus presentadores.', create: radio }, {
+    entity: ['programa', 'programas', 'emisión', 'emisiones', 'presentador', 'presentadores'],
+    attribute: ['código', 'título', 'fecha y hora', 'función editorial'], relationship: ['participación', 'participar'],
+    rule: ['varias emisiones o ninguna', 'único programa', 'varios presentadores'],
+  }),
   annotated({ id: 'university', name: 'Universidad', difficulty: 'advanced', topics: ['reflexive', 'attributes', 'relations'],
     description: 'Matrículas, docencia y prerrequisitos reflexivos.', create: university }, {
     entity: ['estudiante', 'estudiantes', 'asignatura', 'asignaturas', 'docente'],
@@ -290,5 +344,11 @@ export const examples: readonly GalleryExample[] = [
     entity: ['hotel', 'hoteles', 'reserva', 'reservas', 'cliente'], weak: ['habitación', 'habitaciones'],
     attribute: ['número', 'capacidad', 'entrada', 'salida', 'tarifa acordada'],
     relationship: ['asignación', 'solicita'], rule: ['al menos una habitación', 'único hotel', 'reservas solapadas'],
+  }),
+  annotated({ id: 'assembly', name: 'Fabricación de componentes', difficulty: 'advanced', topics: ['weak', 'reflexive', 'attributes'],
+    description: 'Composición recursiva de piezas y revisiones con clave parcial.', create: assembly }, {
+    entity: ['componente', 'componentes'], weak: ['revisión', 'revisiones'],
+    attribute: ['código', 'descripción', 'cantidad', 'número', 'fecha de aprobación'],
+    relationship: ['inclusión', 'composición'], rule: ['varios conjuntos', 'único componente', 'evitar ciclos'],
   }),
 ]

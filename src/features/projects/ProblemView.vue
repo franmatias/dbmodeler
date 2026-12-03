@@ -1,21 +1,69 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { Download, Plus, Printer, Save, Trash2 } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { ClipboardPlus, Download, GitFork, Plus, Printer, Save, Trash2 } from 'lucide-vue-next'
 import ProjectWorkspace from '../../components/ProjectWorkspace.vue'
 import { useProjectWorkspace } from '../../composables/useProjectWorkspace'
 import { MAX_PROBLEM_NOTES, MAX_PROBLEM_NOTE_LENGTH, problemNoteCategories, type ProblemNoteCategory } from '../../domain/model/problemNotes'
 import { filename } from '../../domain/model/project'
+import { addHighlightsToEr, copyHighlightsToNotes, erCandidates } from '../../domain/model/problemAnalysis'
 import { download } from '../../services/download'
 import ProblemEditor from './ProblemEditor.vue'
-import { plainProblemHtml, problemMarkdown } from './problemFormatting'
+import { highlightedFragments, plainProblemHtml, problemMarkdown } from './problemFormatting'
 
 const props = defineProps<{ id: string }>()
 const { store, loading, error } = useProjectWorkspace(() => props.id)
 const draft = ref<Partial<Record<ProblemNoteCategory, string>>>({})
-watch(() => props.id, () => { draft.value = {} })
+const analysisMessage = ref('')
+const erDialog = ref<HTMLDialogElement>()
+const erDraft = ref(erCandidates([]))
+const erError = ref('')
+const fragments = computed(() => {
+  const html = store.active?.project.descriptionHtml
+  return html?.includes('data-annotation') ? highlightedFragments(html) : []
+})
+const canAddToEr = computed(() => fragments.value.some(({ category, text }) =>
+  text.length <= 120 && ['entity', 'weak', 'attribute', 'relationship'].includes(category),
+))
+const entityOptions = computed(() => [...new Set([
+  ...store.active?.models.er.entities.map(({ name }) => name) ?? [],
+  ...erDraft.value.entities.filter(({ include }) => include).map(({ name }) => name),
+])].sort((a, b) => a.localeCompare(b, 'es')))
+const hasErSelection = computed(() => erDraft.value.entities.some(({ include }) => include)
+  || erDraft.value.attributes.some(({ owner }) => entityOptions.value.includes(owner))
+  || erDraft.value.relationships.some(({ from, to }) => entityOptions.value.includes(from) && entityOptions.value.includes(to)))
+watch(() => props.id, () => { draft.value = {}; analysisMessage.value = ''; erDialog.value?.close() })
 
 function update(descriptionHtml: string, description: string) {
   store.edit(({ project }) => { Object.assign(project, { description, descriptionHtml }) }, false)
+}
+
+function addHighlightsToNotes() {
+  const marks = fragments.value
+  store.edit(({ project }) => {
+    const { added, skipped } = copyHighlightsToNotes(project, marks)
+    analysisMessage.value = added === 1 ? 'Se añadió 1 nota.' : added ? `Se añadieron ${added} notas.` : 'Sin notas nuevas.'
+    if (skipped) analysisMessage.value += ' Se omitieron fragmentos que superan los límites de las notas.'
+  }, false)
+}
+
+function openErDialog() {
+  erDraft.value = erCandidates(fragments.value)
+  erError.value = ''
+  erDialog.value?.showModal()
+}
+
+function applyErSelection() {
+  if (!hasErSelection.value) return
+  try {
+    store.edit((document) => {
+      const { entities, attributes, relationships, skipped } = addHighlightsToEr(document, erDraft.value)
+      const total = entities + attributes + relationships
+      analysisMessage.value = total ? `Modelo ER actualizado. Nuevos elementos: ${entities} entidades, ${attributes} atributos y ${relationships} relaciones.`
+        : 'No se añadieron elementos nuevos al modelo ER.'
+      if (skipped) analysisMessage.value += ' Los atributos y relaciones sin asignación quedaron pendientes.'
+    })
+    erDialog.value?.close()
+  } catch (reason) { erError.value = (reason as Error).message }
 }
 
 function exportMarkdown() {
@@ -64,6 +112,11 @@ function removeNote(category: ProblemNoteCategory, index: number) {
         <h1 class="problem-print-only">{{ store.active.project.name }}</h1>
         <ProblemEditor :key="store.active.project.id" :project-id="store.active.project.id"
           :description="store.active.project.description" :html="store.active.project.descriptionHtml" @update="update" />
+        <div class="actions">
+          <button type="button" class="button" :disabled="!fragments.length" @click="addHighlightsToNotes"><ClipboardPlus :size="16" /> Añadir resaltados a las notas</button>
+          <button type="button" class="button" :disabled="!canAddToEr" @click="openErDialog"><GitFork :size="16" /> Añadir resaltados al modelo ER</button>
+        </div>
+        <p v-if="analysisMessage" class="rel-notice problem-analysis-message" role="status">{{ analysisMessage }}</p>
         <p id="problem-hint" class="muted">El enunciado y las notas se guardan en el proyecto y se incluyen al exportar su JSON.</p>
         <p v-if="store.status === 'error'" class="alert" role="alert">No se pudieron guardar los cambios. Pulsa Guardar para reintentar.</p>
       </section>
@@ -91,6 +144,50 @@ function removeNote(category: ProblemNoteCategory, index: number) {
           </form>
         </section>
       </aside>
+      <dialog ref="erDialog" class="dialog problem-insert-dialog" aria-labelledby="problem-er-title">
+        <form @submit.prevent="applyErSelection">
+          <h2 id="problem-er-title">Añadir resaltados al modelo ER</h2>
+          <p>Selecciona las entidades y asigna los atributos y los extremos de cada relación. Podrás definir las cardinalidades y las relaciones identificadoras en el diagrama.</p>
+          <fieldset v-if="erDraft.entities.length" class="problem-er-group">
+            <legend>Entidades detectadas</legend>
+            <label v-for="item in erDraft.entities" :key="item.name" class="check">
+              <input v-model="item.include" type="checkbox" /> {{ item.name }} <small v-if="item.weak">· Débil</small>
+            </label>
+          </fieldset>
+          <fieldset v-if="erDraft.attributes.length" class="problem-er-group">
+            <legend>Atributos detectados</legend>
+            <label v-for="item in erDraft.attributes" :key="item.name" class="field">{{ item.name }}
+              <select v-model="item.owner" :aria-label="'Entidad de ' + item.name">
+                <option value="">Sin asignar</option>
+                <option v-for="name in entityOptions" :key="name" :value="name">{{ name }}</option>
+              </select>
+            </label>
+          </fieldset>
+          <fieldset v-if="erDraft.relationships.length" class="problem-er-group">
+            <legend>Relaciones detectadas</legend>
+            <div v-for="item in erDraft.relationships" :key="item.name" class="problem-er-relation">
+              <strong>{{ item.name }}</strong>
+              <label class="field">Primer extremo
+                <select v-model="item.from" :aria-label="'Primer extremo de ' + item.name">
+                  <option value="">Sin asignar</option>
+                  <option v-for="name in entityOptions" :key="name" :value="name">{{ name }}</option>
+                </select>
+              </label>
+              <label class="field">Segundo extremo
+                <select v-model="item.to" :aria-label="'Segundo extremo de ' + item.name">
+                  <option value="">Sin asignar</option>
+                  <option v-for="name in entityOptions" :key="name" :value="name">{{ name }}</option>
+                </select>
+              </label>
+            </div>
+          </fieldset>
+          <p v-if="erError" class="alert" role="alert">{{ erError }}</p>
+          <div class="dialog-actions">
+            <button type="button" class="button" @click="erDialog?.close()">Cancelar</button>
+            <button type="submit" class="button primary" :disabled="!hasErSelection">Añadir al modelo ER</button>
+          </div>
+        </form>
+      </dialog>
     </div>
   </ProjectWorkspace>
 </template>

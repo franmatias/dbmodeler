@@ -39,7 +39,7 @@ En **Mis proyectos**, la galería abre como copia **Biblioteca**, **Tienda**, **
 
 El editor emplea un lienzo SVG y persistencia IndexedDB con `idb`. El formato 1.0.0 admite relaciones binarias y reflexivas, especializaciones, etiquetas, posiciones de atributos y ajustes visuales en Chen.
 
-- **Enunciado** admite títulos, listas, citas, resaltados de fondo por categoría, imágenes PNG o SVG y bloques Mermaid con vista previa. El enunciado y las notas de análisis se incluyen en el JSON del proyecto y se pueden exportar a Markdown o imprimir como PDF.
+- **Enunciado** admite títulos, listas, citas, resaltados de fondo por categoría e imágenes PNG o SVG. Puedes copiar los resaltados a las notas, revisar sus asignaciones antes de añadirlos al modelo ER e insertar como imagen un diagrama Mermaid validado. El enunciado y las notas se incluyen en el JSON del proyecto y se pueden exportar a Markdown o imprimir como PDF.
 - **Normalización** permite introducir hasta 14 atributos y declarar dependencias funcionales, por ejemplo `alumno, asignatura → nota`. Calcula claves candidatas, cobertura mínima, cierres, 2FN, 3FN y BCNF, y propone una descomposición a 3FN. La atomicidad de 1FN se declara de forma manual. El ejercicio se guarda con el proyecto.
 - **Ingeniería inversa** analiza localmente DDL pegado o un archivo de hasta 1 MiB. Previsualiza el esquema relacional y genera también el diagrama Entidad–relación editable. Las claves y la nulabilidad sirven para inferir relaciones y cardinalidades, incluidas las N:M con una tabla intermedia identificable. En **Relacional** puedes recuperar los modelos previos a la importación.
 
