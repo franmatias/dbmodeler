@@ -4,7 +4,14 @@ export function advancedExample() {
   const project = createProject('Campus de formación')
   const { entities, relationships } = project.models.er
   const diagram = project.diagrams[0]
-  project.project.description = 'Especialización solapada y disjunta, entidades débiles, relaciones reflexivas, cardinalidades exactas y atributos de varios tipos.'
+  project.project.description = [
+    'Un campus quiere gestionar las personas que participan en sus programas, la oferta de módulos y las sesiones de cada edición. Debe poder consultar quién estudia o trabaja en el centro, qué módulos incluye cada programa y cómo se organiza cada edición.',
+    'Personas y especializaciones. Cada persona tiene un identificador, un correo único, fecha de nacimiento y una dirección compuesta por calle y código postal. Puede registrar cero o varios teléfonos. La edad se obtiene a partir del nacimiento. Una persona puede ser estudiante, miembro del personal, ambas cosas o ninguna. Del estudiante se registra si tiene beca y del personal su fecha de alta. Todo miembro del personal pertenece exactamente a una de dos categorías. De los docentes se registra la especialidad y del personal de administración se puede registrar el turno.',
+    'Oferta formativa. Cada programa tiene identificador y título único. Cada módulo tiene identificador y una duración en horas. Un programa incluye entre dos y ocho módulos y cada módulo pertenece al menos a un programa. Un módulo puede exigir varios módulos previos y ser requisito de varios posteriores. Distingue los papeles de requerido y posterior.',
+    'Ediciones e inscripciones. Un programa puede tener varias ediciones, o ninguna. El año y la convocatoria identifican una edición dentro de su programa. Así, dos programas pueden tener una primera convocatoria en el mismo año. Un estudiante puede inscribirse en varias ediciones y una edición admite a varios estudiantes. Cada inscripción registra su fecha y, cuando se evalúa, su calificación.',
+    'Sesiones y aulas. Cada edición programa al menos una sesión. Cada sesión pertenece a una única edición y tiene identificador propio y hora de inicio. Cada sesión la imparte al menos un docente, y cada docente imparte al menos una sesión. Se registra el aforo de cada aula. Una sesión puede quedar sin aula hasta que se reserve una; un aula puede alojar distintas sesiones en momentos diferentes.',
+    'Actividades. Distingue las dos jerarquías y justifica sus restricciones. Localiza la clave parcial de Edición y la restricción exacta del itinerario. Representa los papeles del prerrequisito, los datos de inscripción y los atributos compuesto, multivaluado y derivado. Al convertir a tablas, identifica qué reglas quedan pendientes de comprobar.',
+  ].join('\n\n')
 
   function attribute(name: string, patch: Partial<Attribute> = {}) {
     return { ...createAttribute(name), ...patch }

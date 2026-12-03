@@ -1,13 +1,17 @@
 
 import * as v from 'valibot'
 import { relationalSchema, validateRelational } from './relational'
+import { sqlDialects } from './sqlDialects'
 import { algorithms } from '../layout'
+import { MAX_PROBLEM_NOTES, MAX_PROBLEM_NOTE_LENGTH, problemNoteCategories, type ProblemNoteCategory } from './problemNotes'
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120))
 const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))
 const date = v.pipe(v.string(), v.isoTimestamp())
 const coordinate = v.pipe(v.number(), v.finite(), v.minValue(-100000), v.maxValue(100000))
 export const logicalTypes = ['text', 'integer', 'decimal', 'date', 'datetime', 'boolean'] as const
+export const MAX_ER_ATTRIBUTES = 100
+export const MAX_ER_RELATIONSHIPS = 1000
 const attributeShape = {
   id, name, kind: v.picklist(['simple', 'composite', 'derived']),
   isKey: v.boolean(), isUnique: v.boolean(), isMultivalued: v.boolean(), isOptional: v.boolean(),
@@ -19,9 +23,9 @@ export interface Attribute extends v.InferOutput<v.ObjectSchema<typeof attribute
 }
 const attribute: v.GenericSchema<unknown, Attribute> = v.lazy(() => v.object({
   ...attributeShape,
-  children: v.optional(v.pipe(v.array(attribute), v.maxLength(100))),
+  children: v.optional(v.pipe(v.array(attribute), v.maxLength(MAX_ER_ATTRIBUTES))),
 }))
-const attributes = v.pipe(v.array(attribute), v.maxLength(100))
+const attributes = v.pipe(v.array(attribute), v.maxLength(MAX_ER_ATTRIBUTES))
 const specialization = v.object({
   kind: v.picklist(['disjoint', 'overlapping']),
   total: v.boolean(),
@@ -46,7 +50,7 @@ const relationship = v.object({
 })
 const er = v.object({
   entities: v.pipe(v.array(entity), v.maxLength(500)),
-  relationships: v.pipe(v.array(relationship), v.maxLength(1000)),
+  relationships: v.pipe(v.array(relationship), v.maxLength(MAX_ER_RELATIONSHIPS)),
 })
 const color = v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i))
 const point = v.object({ x: coordinate, y: coordinate })
@@ -84,11 +88,16 @@ const schema = v.object({
   generator: v.object({ name, version: id }),
   project: v.object({
     id, name, createdAt: date, updatedAt: date, locale: v.picklist(['es', 'en']),
-    description: v.optional(v.string()), author: v.optional(v.object({ name: v.optional(name) })),
+    description: v.optional(v.string()), descriptionHtml: v.optional(v.string()),
+    problemNotes: v.optional(v.record(
+      v.picklist(Object.keys(problemNoteCategories) as ProblemNoteCategory[]),
+      v.pipe(v.array(v.pipe(v.string(), v.maxLength(MAX_PROBLEM_NOTE_LENGTH))), v.maxLength(MAX_PROBLEM_NOTES)),
+    )),
+    author: v.optional(v.object({ name: v.optional(name) })),
     tags: v.optional(v.array(name)), license: v.optional(name),
   }),
   settings: v.object({
-    sqlDialect: v.picklist(['mysql', 'postgres', 'sqlite', 'oracle']),
+    sqlDialect: v.picklist(sqlDialects),
     sql: v.object({
       quoteIdentifiers: v.boolean(), keywordCase: v.picklist(['upper', 'lower']),
       comments: v.boolean(), engine: v.picklist(['auto', 'dbml', 'native']),
@@ -99,6 +108,13 @@ const schema = v.object({
     isaStrategy: v.picklist(['superAndSubTables', 'singleTable', 'concreteTables']),
   }),
   models: v.strictObject({ er, relational: v.optional(relationalSchema) }),
+  normalization: v.optional(v.object({
+    description: v.optional(v.string()),
+    relation: v.pipe(v.string(), v.maxLength(120)),
+    attributes: v.pipe(v.string(), v.maxLength(2000)),
+    dependencies: v.pipe(v.string(), v.maxLength(12000)),
+    atomic: v.nullable(v.boolean()),
+  })),
   relationalLayout: v.optional(relationalLayout),
   diagrams: v.pipe(v.array(diagram), v.minLength(1), v.maxLength(20)),
 })
@@ -157,6 +173,12 @@ export function createAttribute(title: string): Attribute {
 
 export function exampleProject() {
   const project = createProject('Clientes y pedidos')
+  project.project.description = [
+    'Una empresa quiere consultar qué pedidos ha realizado cada cliente y quién hizo un pedido concreto. El ejercicio abarca la cabecera de los pedidos.',
+    'De cada cliente se registra un identificador entero único y su nombre. Cada pedido tiene un número único para toda la empresa y una fecha obligatoria. Dos clientes pueden compartir nombre y varios pedidos pueden tener la misma fecha.',
+    'Un cliente recién registrado puede tener cero pedidos. Con el tiempo puede realizar varios. Cada pedido pertenece obligatoriamente a un único cliente desde el momento en que se registra.',
+    'Comprueba que el diseño admite un cliente con dos pedidos realizados el mismo día y otro cliente sin compras. Representa las claves y los dos extremos de la relación. Convierte el diagrama a relacional y localiza dónde se guarda la referencia al cliente.',
+  ].join('\n\n')
   const customer: Entity = { id: newId(), name: 'Cliente', weak: false, attributes: [
     { ...createAttribute('id_cliente'), isKey: true, dataType: 'integer' },
     createAttribute('nombre'),

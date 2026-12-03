@@ -63,8 +63,8 @@ export const useProjectStore = defineStore('project', () => {
     const document = checkpoint.value
     if (!document) return
     edit((draft) => {
-      const { models, diagrams, settings, relationalLayout } = structuredClone(document)
-      Object.assign(draft, { models, diagrams, settings, relationalLayout })
+      const { models, diagrams, settings, relationalLayout, normalization } = structuredClone(document)
+      Object.assign(draft, { models, diagrams, settings, relationalLayout, normalization })
     })
   }
 

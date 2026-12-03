@@ -4,10 +4,12 @@ import type { ProjectFile } from '../domain/model/project'
 import type { RelationalModel } from '../domain/model/relational'
 import type { SqlDialect, SqlOutput } from '../domain/model/sql'
 
+export type ModelSnapshot = Pick<ProjectFile, 'models' | 'diagrams' | 'relationalLayout'>
+
 interface StorageSchema extends DBSchema {
   projects: {
     key: string
-    value: { id: string; updatedAt: string; document: ProjectFile; checkpoint?: ProjectFile; relationalBackup?: RelationalModel }
+    value: { id: string; updatedAt: string; document: ProjectFile; checkpoint?: ProjectFile; relationalBackup?: RelationalModel; reverseBackup?: ModelSnapshot }
     indexes: { 'by-date': string }
   }
   sqlOutputs: {
@@ -66,7 +68,22 @@ export async function writeRelationalBackup(id: string, model: RelationalModel) 
   const transaction = (await database()).transaction('projects', 'readwrite')
   const record = await transaction.store.get(id)
   if (!record) throw new Error('No se encontró el proyecto para guardar la copia anterior.')
-  await Promise.all([transaction.store.put({ ...record, relationalBackup: model }), transaction.done])
+  await Promise.all([transaction.store.put({ ...record, relationalBackup: model, reverseBackup: undefined }), transaction.done])
+}
+
+export async function writeReverseImport(previous: ProjectFile, imported: ModelSnapshot, preservePrevious: boolean) {
+  const { id, updatedAt } = previous.project
+  const transaction = (await database()).transaction('projects', 'readwrite')
+  const record = await transaction.store.get(id)
+  if (!record || record.updatedAt !== updatedAt) throw new Error('El proyecto cambió durante la importación. Vuelve a abrirlo e inténtalo de nuevo.')
+  const original = record.document
+  const document = { ...original, ...imported, project: { ...original.project, updatedAt: new Date().toISOString() } }
+  const backup = preservePrevious ? {
+    relationalBackup: undefined,
+    reverseBackup: { models: original.models, diagrams: original.diagrams, relationalLayout: original.relationalLayout },
+  } : {}
+  await Promise.all([transaction.store.put({ ...record, ...backup, updatedAt: document.project.updatedAt, document }), transaction.done])
+  return { document, checkpoint: record.checkpoint }
 }
 
 export async function deleteProject(id: string) {

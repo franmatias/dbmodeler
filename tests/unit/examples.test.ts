@@ -1,9 +1,13 @@
 import { expect, it } from 'vitest'
 import { examples } from '../../src/domain/model/examples'
-import { parseProject } from '../../src/domain/model/project'
+import { advancedExample } from '../../src/domain/model/advancedExample'
+import { exampleProject, parseProject } from '../../src/domain/model/project'
 
 it('abre cada ejemplo con nuevos identificadores y modelos válidos', () => {
   expect(examples).toHaveLength(5)
+  for (const project of [exampleProject(), advancedExample(), ...examples.map((example) => example.create())]) {
+    expect(project.project.description?.split('\n\n').length).toBeGreaterThanOrEqual(4)
+  }
   for (const example of examples) {
     const first = parseProject(JSON.stringify(example.create()))
     const second = parseProject(JSON.stringify(example.create()))

@@ -39,15 +39,19 @@ En **Mis proyectos**, la galería abre como copia **Biblioteca**, **Tienda**, **
 
 El editor emplea un lienzo SVG y persistencia IndexedDB con `idb`. El formato 1.0.0 admite relaciones binarias y reflexivas, especializaciones, etiquetas, posiciones de atributos y ajustes visuales en Chen.
 
+- **Enunciado** guarda el problema que se quiere modelar. Los ejemplos incluyen sus propias reglas de negocio y el enunciado se exporta con el JSON del proyecto.
+- **Normalización** permite introducir hasta 14 atributos y declarar dependencias funcionales, por ejemplo `alumno, asignatura → nota`. Calcula claves candidatas, cobertura mínima, cierres, 2FN, 3FN y BCNF, y propone una descomposición a 3FN. La atomicidad de 1FN se declara de forma manual. El ejercicio se guarda con el proyecto.
+- **Ingeniería inversa** analiza DDL pegado o un archivo de hasta 1 MiB. La vista previa muestra el modelo relacional y avisa de las sentencias u opciones que se omiten. Si se reemplaza un esquema, su copia anterior queda disponible en **Relacional**. El análisis se realiza localmente.
+
 En la pestaña **Relacional** puedes añadir tablas y columnas, establecer nulabilidad y valores por defecto, y configurar claves primarias y foráneas simples o compuestas. Para una clave compuesta, marca las columnas de la primaria en el orden deseado. Las claves foráneas permiten elegir las acciones de borrado y actualización y se comprueba la compatibilidad de tipos.
 
 Si el proyecto contiene entidades, **Convertir modelo ER** muestra qué tablas se crearán, modificarán o eliminarán y qué reglas se aplican. Al reemplazar un esquema previo se conserva una copia local que se puede recuperar desde la pestaña **Relacional**. La estrategia de jerarquías emplea una tabla por supertipo y una por subtipo, vinculadas por su clave.
 
 El **Diagrama relacional** muestra tablas, tipos y claves, con conexiones desde cada columna foránea hasta su referencia. Arrastra las tablas para ajustar la disposición o selecciónalas para editarlas. **Resaltar referencias** muestra el sentido de las líneas de la tabla seleccionada, o de todas si no hay selección. El diagrama se puede ver a pantalla completa y exportar como PNG o SVG. El menú **Vista** permite ocultar tipos o claves y reducir el tamaño de las tarjetas. **Ayuda** explica entidades fuertes y débiles, relaciones, cardinalidades y claves con ejemplos.
 
-En **SQL** puedes generar DDL para MySQL/MariaDB, PostgreSQL o SQLite, copiarlo y descargarlo. La última salida de cada dialecto se guarda en el navegador. Si cambia el esquema relacional, la salida queda marcada hasta que la regeneres.
+En **SQL** puedes generar DDL para MySQL/MariaDB, PostgreSQL, SQLite, Oracle y Microsoft SQL Server, copiarlo y descargarlo. La última salida de cada dialecto se guarda en el navegador. Si cambia el esquema relacional, la salida queda marcada hasta que la regeneres.
 
-Quedan pendientes Oracle, las estrategias alternativas de jerarquías y las opciones de formato avanzadas del generador.
+Quedan pendientes las estrategias alternativas de jerarquías y las opciones de formato avanzadas del generador.
 
 ## Licencia
 

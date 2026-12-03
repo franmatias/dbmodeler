@@ -46,7 +46,12 @@ function build(name: string, description: string, entities: EntitySpec[], links:
 }
 
 function library() {
-  return build('Biblioteca', 'Ejemplares dependientes de un libro y registro de préstamos.', [
+  return build('Biblioteca', [
+    'La biblioteca quiere localizar sus ejemplares y consultar el historial de préstamos de cada socio o ejemplar.',
+    'Cada libro del catálogo tiene un ISBN único y un título. Puede estar catalogado sin existencias o disponer de varios ejemplares. De cada ejemplar se registra su estado y un número que se asigna dentro del ISBN. El ejemplar número 1 del libro A es distinto del ejemplar número 1 del libro B.',
+    'Cada socio se registra con identificador y nombre. Un socio puede no haber pedido ningún préstamo o haber realizado varios. Cada préstamo tiene identificador y fecha de inicio, corresponde a un único socio y a un único ejemplar. La fecha de devolución queda pendiente mientras el préstamo está abierto. Un ejemplar puede pasar por varios préstamos sucesivos y todo su historial se conserva.',
+    'Identifica la entidad débil, su clave parcial y la relación que aporta la otra parte de la clave. Tras convertir a tablas, verifica que se pueden registrar los dos ejemplares número 1 y que cada préstamo sigue haciendo referencia al ejemplar correcto.',
+  ].join('\n\n'), [
     node('Libro', 230, 240, [{ ...text('isbn'), isKey: true }, text('título')]),
     node('Ejemplar', 650, 240, [key('número'), text('estado')], true),
     node('Préstamo', 650, 605, [key('id_préstamo'), date('inicio'), { ...date('devolución'), isOptional: true }]),
@@ -59,20 +64,30 @@ function library() {
 }
 
 function shop() {
-  return build('Tienda', 'Pedidos con varios productos y cantidades por línea.', [
+  return build('Tienda', [
+    'Una tienda necesita saber quién hizo cada pedido, qué productos compró y cuánto pagó. El catálogo conserva el precio vigente y cada pedido conserva el precio de la compra.',
+    'Cada cliente tiene un identificador y un correo único. Puede registrarse antes de comprar o hacer varios pedidos. Cada pedido tiene número, fecha y un único cliente. Cada producto tiene un identificador, nombre y precio de catálogo. Un producto puede pertenecer como máximo a una categoría, que tiene un identificador y un nombre. Una categoría puede quedar vacía o agrupar varios productos.',
+    'Un pedido registrado incluye al menos un producto. Cada producto puede estar en cero o varios pedidos, y aparece como máximo una vez por pedido. En esa línea se guardan las unidades y el precio unitario aplicado. Si el mismo cliente pide dos unidades, se guarda una línea con cantidad 2.',
+    'Decide dónde guardar la cantidad y el precio aplicado. Convierte el modelo a relacional y localiza la tabla del detalle. Comprueba qué datos cambian si el precio actual sube después de haber vendido el producto.',
+  ].join('\n\n'), [
     node('Cliente', 220, 260, [key('id_cliente'), { ...text('correo'), isUnique: true }]),
     node('Pedido', 620, 260, [key('id_pedido'), date('fecha')]),
     node('Producto', 1070, 260, [key('id_producto'), text('nombre'), decimal('precio')]),
     node('Categoría', 1070, 620, [key('id_categoría'), text('nombre')]),
   ], [
     link('realiza', 'Cliente', 'Pedido', 'N', 1),
-    link('detalle', 'Pedido', 'Producto', 'N', 'N', { bMin: 0, attributes: [{ name: 'cantidad', dataType: 'integer' }, decimal('precio_unitario')] }),
+    link('detalle', 'Pedido', 'Producto', 'N', 'N', { aMin: 1, bMin: 0, attributes: [{ name: 'cantidad', dataType: 'integer' }, decimal('precio_unitario')] }),
     link('clasifica', 'Categoría', 'Producto', 'N', 1, { bMin: 0 }),
   ])
 }
 
 function hospital() {
-  return build('Hospital', 'Consultas, profesionales, pacientes y especialidades.', [
+  return build('Hospital', [
+    'El hospital necesita consultar la agenda de cada profesional y el historial de atención de cada paciente. Una visita concreta debe poder localizarse aunque un mismo paciente vuelva a ver al mismo profesional.',
+    'De cada paciente se registra identificador, nombre y fecha de nacimiento. De cada profesional se guarda un identificador, nombre y número de colegiado único. Cada profesional pertenece a una sola especialidad en este ejercicio. Cada especialidad tiene identificador y nombre, y puede agrupar a varios profesionales o quedar vacante.',
+    'Cada consulta se identifica con un número propio y registra fecha y hora. Corresponde a un único paciente y a un único profesional y puede incorporar observaciones. Puede haber pacientes registrados que todavía no tienen citas, y profesionales que aún no tienen consultas asignadas.',
+    'Representa ambas asignaciones, marca la unicidad del número de colegiado y la opcionalidad de las observaciones. Verifica que se pueden anotar dos consultas entre el mismo profesional y el mismo paciente en días distintos.',
+  ].join('\n\n'), [
     node('Paciente', 230, 250, [key('id_paciente'), text('nombre'), date('nacimiento')]),
     node('Consulta', 680, 250, [key('id_consulta'), { name: 'fecha_hora', dataType: 'datetime' }, { ...text('observaciones'), isOptional: true }]),
     node('Profesional', 680, 640, [key('id_profesional'), text('nombre'), { ...text('colegiado'), isUnique: true }]),
@@ -85,7 +100,12 @@ function hospital() {
 }
 
 function university() {
-  return build('Universidad', 'Matrículas, docencia y prerrequisitos entre asignaturas.', [
+  return build('Universidad', [
+    'Una universidad quiere consultar las asignaturas cursadas por cada estudiante, quién es responsable de cada asignatura y qué conocimientos previos se exigen.',
+    'Cada estudiante tiene identificador y nombre. De cada asignatura se registran código, título y créditos. Cada docente tiene identificador, nombre y puede registrar varios teléfonos. Una asignatura tiene un único docente responsable y un docente puede responsabilizarse de varias asignaturas o de ninguna.',
+    'Un estudiante puede matricularse en varias asignaturas y una asignatura puede recibir a varios estudiantes. Este registro recoge una matrícula evaluada por pareja estudiante y asignatura, con el curso académico y la calificación. Una asignatura puede exigir varias asignaturas previas y puede ser requisito de otras. Por ejemplo, Bases de Datos I puede ser previa a Bases de Datos II.',
+    'Representa el prerrequisito con dos papeles distintos y coloca el curso y la calificación donde corresponda. Convierte el modelo y localiza las tablas que permiten registrar los teléfonos, las matrículas y las dependencias entre asignaturas.',
+  ].join('\n\n'), [
     node('Estudiante', 230, 260, [key('id_estudiante'), text('nombre')]),
     node('Asignatura', 665, 260, [key('id_asignatura'), text('título'), { name: 'créditos', dataType: 'integer' }]),
     node('Profesorado', 665, 655, [key('id_profesor'), text('nombre'), { ...text('teléfono'), isMultivalued: true }]),
@@ -97,7 +117,12 @@ function university() {
 }
 
 function sales() {
-  const project = build('Ventas en estrella', 'Una fila por línea de tique. Medidas aditivas: unidades, importe y coste.', [
+  const project = build('Ventas en estrella', [
+    'Una fila por línea de tique. Medidas aditivas de cada línea: unidades, importe y coste.',
+    'Una cadena comercial quiere comparar las ventas por fecha, producto, tienda y canal. Dos productos del mismo tique generan dos filas. Cada línea lleva su identificador y el número de tique. Un tique con dos líneas de 15 y 20 euros aporta 35 euros al total de ventas.',
+    'Cada línea se vincula con una fecha, un producto, una tienda y un canal. Una misma combinación puede repetirse en distintos tiques. La dimensión Fecha guarda día, mes, trimestre y año. Producto guarda nombre y categoría. Tienda guarda municipio y provincia. Canal distingue opciones como web o presencial.',
+    'Identifica el hecho, sus medidas, la granularidad y las cuatro dimensiones. Comprueba que se pueden calcular el total de unidades por categoría y trimestre, y el margen por provincia y canal sumando el importe y restando el coste.',
+  ].join('\n\n'), [
     node('Venta', 715, 530, [key('id_línea'), text('tique'), { name: 'unidades', dataType: 'integer' }, decimal('importe'), decimal('coste')]),
     node('Fecha', 715, 165, [key('id_fecha'), date('día'), { name: 'mes', dataType: 'integer' }, { name: 'trimestre', dataType: 'integer' }, { name: 'año', dataType: 'integer' }]),
     node('Producto', 250, 530, [key('id_producto'), text('nombre'), text('categoría')]),

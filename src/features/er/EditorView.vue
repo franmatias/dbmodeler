@@ -1,25 +1,23 @@
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watchEffect, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
-import { ArrowLeft, ChevronDown, ChevronUp, Database, Diamond, Download, ImageDown, Plus, Redo2, RotateCcw, Save, Square, Tag, Trash2, Undo2 } from 'lucide-vue-next'
+import { ChevronDown, ChevronUp, Diamond, ImageDown, Plus, Redo2, RotateCcw, Save, Square, Tag, Trash2, Undo2 } from 'lucide-vue-next'
 import LayoutPicker from '../../components/LayoutPicker.vue'
 import type { LayoutAlgorithm } from '../../domain/layout'
-import ThemePicker from '../../components/ThemePicker.vue'
 import { createAttribute, filename, MAX_NOTES, newId, type Attribute, type Diagram, type DiagramAppearance, type ProjectFile, type Relationship, type RelationshipEnd, type Specialization } from '../../domain/model/project'
 import { es } from '../../i18n/es'
-import { download } from '../../services/download'
 import { readProjectState } from '../../services/storage'
 import { useProjectStore } from '../../stores/project'
 import AttributeFields from './AttributeFields.vue'
 import ChenCanvas from './ChenCanvas.vue'
-import DiagramSettings from './DiagramSettings.vue'
-import QuickHelp from './QuickHelp.vue'
+import { diagramSettingsKey } from '../../components/projectHeader'
 import { displaysExactCardinalities, getAttributeNodes, getNodes, type Point } from './diagram'
 import type { layoutChen } from './layout'
 
 const props = defineProps<{ id: string }>()
 const route = useRoute()
+const headerSettings = inject(diagramSettingsKey)
 const store = useProjectStore()
 const selection = ref<string[]>([])
 const attributeSelection = ref<string>()
@@ -415,12 +413,6 @@ function history(redo = false) {
   notice.value = redo ? 'Acción rehecha.' : 'Acción deshecha.'
 }
 
-function exportJson() {
-  if (!active.value) return
-  const content = JSON.stringify(active.value, null, 2)
-  download(new Blob([content], { type: 'application/vnd.dbmodeler+json' }), filename(active.value.project.name) + '.dbm.json')
-}
-
 async function save() {
   if (!active.value || savingCheckpoint.value) return
   savingCheckpoint.value = true
@@ -509,6 +501,9 @@ function setAppearance(appearance?: DiagramAppearance) {
     else delete view.appearance
   })
 }
+watchEffect(() => {
+  if (headerSettings) headerSettings.value = diagram.value ? { appearance: diagram.value.appearance, apply: setAppearance } : undefined
+})
 
 function shortcuts(event: KeyboardEvent) {
   if (!active.value || event.defaultPrevented) return
@@ -569,6 +564,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', visibility)
 })
 onBeforeUnmount(() => {
+  if (headerSettings?.value?.apply === setAppearance) headerSettings.value = undefined
   layoutWorker?.terminate()
   layoutWorker = undefined
   window.removeEventListener('keydown', shortcuts)
@@ -578,173 +574,151 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="editor-page">
-    <header class="topbar">
-      <div class="editor-identity">
-        <RouterLink class="icon-button back" to="/projects" aria-label="Mis proyectos" title="Mis proyectos"><ArrowLeft :size="19" /></RouterLink>
-        <span class="brand-icon"><Database :size="17" /></span>
-        <h1>{{ active?.project.name ?? 'DBModeler' }}</h1>
-        <span v-if="active" class="save-state" :data-state="store.status" role="status"><i />{{ es[store.status] }}</span>
-      </div>
-      <div class="actions">
-        <button v-if="store.status === 'error'" type="button" class="button small" @click="store.flush()">Reintentar</button>
-        <button v-if="active" type="button" class="button export-button" :aria-label="es.export" @click="exportJson"><Download :size="16" /><span>{{ es.export }}</span></button>
-        <QuickHelp />
-        <ThemePicker />
-        <DiagramSettings v-if="diagram" :appearance="diagram.appearance" @apply="setAppearance" />
-      </div>
-    </header>
-    <main v-if="active && diagram && er" class="editor-main">
-      <nav class="model-tabs" aria-label="Vistas del modelo">
-        <RouterLink :to="{ name: 'er', params: { id } }">Entidad–relación</RouterLink>
-        <RouterLink :to="{ name: 'relational', params: { id } }">Relacional</RouterLink>
-        <RouterLink :to="{ name: 'sql', params: { id } }">SQL</RouterLink>
-      </nav>
-      <div class="editor-bar">
-        <nav class="diagram-tools" aria-label="Herramientas del diagrama">
-          <button type="button" class="button" aria-label="Añadir entidad" @click="newEntity()"><Square :size="16" /> Entidad</button>
-          <button type="button" class="button" aria-label="Añadir etiqueta" @click="addNote"><Tag :size="16" /> Etiqueta</button>
-          <button type="button" class="button delete-tool" :disabled="!selection.length" aria-label="Borrar selección" @click="remove"><Trash2 :size="16" /> Borrar</button>
-          <button type="button" class="button" :disabled="!store.canUndo" @click="history()"><Undo2 :size="16" /> {{ es.undo }}</button>
-          <button type="button" class="button" :disabled="!store.canRedo" @click="history(true)"><Redo2 :size="16" /> {{ es.redo }}</button>
-          <label class="connect-control" title="Selecciona las dos entidades que quieres conectar">
-            <input type="checkbox" role="switch" :disabled="er.entities.length < 2" :checked="tool === 'relation'"
-              @change="chooseTool(($event.target as HTMLInputElement).checked ? 'relation' : 'select')" />
-            <span>Conectar</span>
-          </label>
-        </nav>
-        <div class="diagram-tools document-tools" role="group" aria-label="Acciones del diagrama">
-          <button type="button" class="button" :disabled="savingCheckpoint" @click="save"><Save :size="16" /> Guardar</button>
-          <button type="button" class="button" :disabled="!store.checkpoint || savingCheckpoint"
-            :title="store.checkpoint ? 'Recuperar el último guardado manual' : 'Pulsa Guardar para crear un punto de restauración'"
-            @click="restoreDialog?.showModal()"><RotateCcw :size="16" /> Restaurar</button>
-          <button type="button" class="button" aria-haspopup="dialog" :disabled="!hasDiagramContent || downloadingImage" @click="imageDialog?.showModal()"><ImageDown :size="16" /> Descargar imagen</button>
-          <LayoutPicker :disabled="!er.entities.length || arranging" @arrange="autoArrange" />
-        </div>
-        <label v-if="active.diagrams.length > 1" class="diagram-picker">Diagrama
-          <select :value="diagram.id" @change="diagramId = ($event.target as HTMLSelectElement).value">
-            <option v-for="view in active.diagrams" :key="view.id" :value="view.id">{{ view.name }}</option>
-          </select>
+  <div v-if="active && diagram && er" class="editor-main">
+    <div class="editor-bar">
+      <nav class="diagram-tools" aria-label="Herramientas del diagrama">
+        <button type="button" class="button" aria-label="Añadir entidad" @click="newEntity()"><Square :size="16" /> Entidad</button>
+        <button type="button" class="button" aria-label="Añadir etiqueta" @click="addNote"><Tag :size="16" /> Etiqueta</button>
+        <button type="button" class="button delete-tool" :disabled="!selection.length" aria-label="Borrar selección" @click="remove"><Trash2 :size="16" /> Borrar</button>
+        <button type="button" class="button" :disabled="!store.canUndo" @click="history()"><Undo2 :size="16" /> {{ es.undo }}</button>
+        <button type="button" class="button" :disabled="!store.canRedo" @click="history(true)"><Redo2 :size="16" /> {{ es.redo }}</button>
+        <label class="connect-control" title="Selecciona las dos entidades que quieres conectar">
+          <input type="checkbox" role="switch" :disabled="er.entities.length < 2" :checked="tool === 'relation'"
+            @change="chooseTool(($event.target as HTMLInputElement).checked ? 'relation' : 'select')" />
+          <span>Conectar</span>
         </label>
+      </nav>
+      <div class="diagram-tools document-tools" role="group" aria-label="Acciones del diagrama">
+        <button type="button" class="button" :disabled="savingCheckpoint" @click="save"><Save :size="16" /> Guardar</button>
+        <button type="button" class="button" :disabled="!store.checkpoint || savingCheckpoint"
+          :title="store.checkpoint ? 'Recuperar el último guardado manual' : 'Pulsa Guardar para crear un punto de restauración'"
+          @click="restoreDialog?.showModal()"><RotateCcw :size="16" /> Restaurar</button>
+        <button type="button" class="button" aria-haspopup="dialog" :disabled="!hasDiagramContent || downloadingImage" @click="imageDialog?.showModal()"><ImageDown :size="16" /> Descargar imagen</button>
+        <LayoutPicker :disabled="!er.entities.length || arranging" @arrange="autoArrange" />
       </div>
-      <div class="editor-layout" :class="{ 'properties-collapsed': collapsed }">
-        <ChenCanvas ref="canvas" :project="active" :diagram="diagram" :selection="selection" :tool="tool" :source="source"
-          :selected-attribute="attributeSelection" @select="choose" @area="attributeSelection = undefined; selection = $event"
-          @activate="rename" @connect="connect" @move="move" @viewport="updateViewport"
-          @inspect-attribute="inspectAttribute" @move-attribute="moveAttribute" @toggle-pan="togglePan">
-          <span class="empty-icon"><Square :size="25" /></span>
-          <h2>{{ es.empty }}</h2>
-          <p>Identifica qué objetos quieres representar y qué datos describen a cada uno.</p>
-          <button type="button" class="button primary" @click="newEntity()"><Plus :size="16" /> Crear entidad</button>
-        </ChenCanvas>
-        <aside class="properties" aria-label="Propiedades del elemento">
-          <button type="button" class="properties-heading" :aria-expanded="!collapsed" @click="collapsed = !collapsed">{{ es.properties }}
-            <ChevronDown v-if="collapsed" :size="17" /><ChevronUp v-else :size="17" />
-          </button>
-          <div v-show="!collapsed" class="properties-body">
-            <template v-if="item || note">
-              <p class="selection-kind"><Tag v-if="note" :size="14" /><Diamond v-else-if="relation" :size="14" /><Square v-else :size="14" /> {{ note ? 'Etiqueta' : relation ? es.relation : es.entity }}</p>
-              <label class="field">{{ note ? 'Texto de la etiqueta' : es.name }}<input :key="item?.id ?? note?.id" ref="nameField" :value="item?.name ?? note?.text" maxlength="120"
-                @change="(event) => {
-                  const input = event.target as HTMLInputElement
-                  if (input.value.trim()) updateElement({ name: input.value.trim() })
-                  else input.value = item?.name ?? note?.text ?? ''
-                }" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
-                @keydown.esc.stop="(event) => { (event.target as HTMLInputElement).value = item?.name ?? note?.text ?? ''; (event.target as HTMLInputElement).blur() }" /></label>
-              <template v-if="entity">
-                <label class="field">Tipo de entidad
-                  <select :value="entity.specialization ? 'supertype' : entity.weak ? 'weak' : 'regular'"
-                    @change="updateElement({ type: ($event.target as HTMLSelectElement).value as 'regular' | 'weak' | 'supertype' })">
-                    <option value="regular">Regular</option><option value="weak">Débil</option><option value="supertype">Supertipo</option>
+      <label v-if="active.diagrams.length > 1" class="diagram-picker">Diagrama
+        <select :value="diagram.id" @change="diagramId = ($event.target as HTMLSelectElement).value">
+          <option v-for="view in active.diagrams" :key="view.id" :value="view.id">{{ view.name }}</option>
+        </select>
+      </label>
+    </div>
+    <div class="editor-layout" :class="{ 'properties-collapsed': collapsed }">
+      <ChenCanvas ref="canvas" :project="active" :diagram="diagram" :selection="selection" :tool="tool" :source="source"
+        :selected-attribute="attributeSelection" @select="choose" @area="attributeSelection = undefined; selection = $event"
+        @activate="rename" @connect="connect" @move="move" @viewport="updateViewport"
+        @inspect-attribute="inspectAttribute" @move-attribute="moveAttribute" @toggle-pan="togglePan">
+        <span class="empty-icon"><Square :size="25" /></span>
+        <h2>{{ es.empty }}</h2>
+        <p>Identifica qué objetos quieres representar y qué datos describen a cada uno.</p>
+        <button type="button" class="button primary" @click="newEntity()"><Plus :size="16" /> Crear entidad</button>
+      </ChenCanvas>
+      <aside class="properties" aria-label="Propiedades del elemento">
+        <button type="button" class="properties-heading" :aria-expanded="!collapsed" @click="collapsed = !collapsed">{{ es.properties }}
+          <ChevronDown v-if="collapsed" :size="17" /><ChevronUp v-else :size="17" />
+        </button>
+        <div v-show="!collapsed" class="properties-body">
+          <template v-if="item || note">
+            <p class="selection-kind"><Tag v-if="note" :size="14" /><Diamond v-else-if="relation" :size="14" /><Square v-else :size="14" /> {{ note ? 'Etiqueta' : relation ? es.relation : es.entity }}</p>
+            <label class="field">{{ note ? 'Texto de la etiqueta' : es.name }}<input :key="item?.id ?? note?.id" ref="nameField" :value="item?.name ?? note?.text" maxlength="120"
+              @change="(event) => {
+                const input = event.target as HTMLInputElement
+                if (input.value.trim()) updateElement({ name: input.value.trim() })
+                else input.value = item?.name ?? note?.text ?? ''
+              }" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+              @keydown.esc.stop="(event) => { (event.target as HTMLInputElement).value = item?.name ?? note?.text ?? ''; (event.target as HTMLInputElement).blur() }" /></label>
+            <template v-if="entity">
+              <label class="field">Tipo de entidad
+                <select :value="entity.specialization ? 'supertype' : entity.weak ? 'weak' : 'regular'"
+                  @change="updateElement({ type: ($event.target as HTMLSelectElement).value as 'regular' | 'weak' | 'supertype' })">
+                  <option value="regular">Regular</option><option value="weak">Débil</option><option value="supertype">Supertipo</option>
+                </select>
+              </label>
+              <div v-if="entity.specialization" class="property-section">
+                <label class="field">Especialización
+                  <select :value="entity.specialization.kind"
+                    @change="editSpecialization({ kind: ($event.target as HTMLSelectElement).value as Specialization['kind'] })">
+                    <option value="disjoint">Disjunta</option><option value="overlapping">Solapada</option>
                   </select>
                 </label>
-                <div v-if="entity.specialization" class="property-section">
-                  <label class="field">Especialización
-                    <select :value="entity.specialization.kind"
-                      @change="editSpecialization({ kind: ($event.target as HTMLSelectElement).value as Specialization['kind'] })">
-                      <option value="disjoint">Disjunta</option><option value="overlapping">Solapada</option>
-                    </select>
-                  </label>
-                  <label class="check"><input type="checkbox" :checked="entity.specialization.total"
-                    @change="editSpecialization({ total: ($event.target as HTMLInputElement).checked })" /> Especialización total</label>
-                  <button type="button" class="button wide" @click="newEntity(entity.id)">Añadir subtipo <Plus :size="15" /></button>
-                  <ul v-if="entity.specialization.subtypes.length" class="subtype-list">
-                    <li v-for="subtype in entity.specialization.subtypes" :key="subtype">
-                      <button type="button" class="subtype-link" @click="choose(subtype)">{{ nameOf(subtype) }}</button>
-                      <button type="button" class="icon-button" :aria-label="`Desvincular ${nameOf(subtype)}`"
-                        @click="editSpecialization({ subtypes: entity.specialization.subtypes.filter((id) => id !== subtype) })"><Trash2 :size="14" /></button>
-                    </li>
-                  </ul>
-                </div>
-              </template>
-              <template v-if="relation && selectedEnd">
-                <label class="check"><input type="checkbox" :checked="relation.identifying" @change="setIdentifying" /> Relación de identificación</label>
-                <div class="property-section">
-                  <label class="connect-control">
-                    <input type="checkbox" role="switch" :checked="hasExactConstraints" @change="setExact(($event.target as HTMLInputElement).checked)" />
-                    <span>Restricciones exactas</span>
-                  </label>
-                  <label class="field">Cardinalidades para <select v-model.number="endIndex">
-                    <option v-for="(end, index) in relation.ends" :key="index" :value="index">{{ nameOf(end.entityId) }} · {{ index ? 'Destino' : 'Origen' }}</option>
-                  </select></label>
-                  <div :key="endIndex" class="field-pair">
-                    <label class="field">Cardinalidad mínima
-                      <input v-if="hasExactConstraints" type="number" min="0" step="1" :value="selectedEnd.min" @change="cardinality('min', $event)" />
-                      <select v-else :value="selectedEnd.min ?? ''" @change="cardinality('min', $event)">
-                        <option value="">Sin especificar</option><option value="0">Opcional</option><option value="1">Obligatoria</option>
-                      </select>
-                    </label>
-                    <label class="field">Cardinalidad máxima
-                      <input v-if="hasExactConstraints" :value="selectedEnd.max" placeholder="Número o N" @change="cardinality('max', $event)" />
-                      <select v-else :value="selectedEnd.max ?? ''" @change="cardinality('max', $event)">
-                        <option value="">Sin especificar</option><option value="1">Una</option><option value="N">Muchas</option>
-                      </select>
-                    </label>
-                  </div>
-                  <label class="field">Rol<input :key="endIndex" :value="selectedEnd.role ?? ''" maxlength="120" @change="(event) => editRelation((item) => { item.ends[endIndex].role = (event.target as HTMLInputElement).value.trim() || undefined })" /></label>
-                </div>
-              </template>
-              <div v-if="item" class="property-section">
-                <button type="button" class="button wide add-attribute" @click="addAttribute()">Añadir atributo <Plus :size="16" /></button>
-                <AttributeFields v-for="attribute in item.attributes" :key="attribute.id" :attribute="attribute" :selected="attributeSelection"
-                  @change="changeAttribute" @add="addAttribute" @remove="removeAttribute" />
-                <button v-if="entity" type="button" class="button wide" @click="createRelationship(entity.id, entity.id)">
-                  Añadir relación reflexiva <Plus :size="15" />
-                </button>
+                <label class="check"><input type="checkbox" :checked="entity.specialization.total"
+                  @change="editSpecialization({ total: ($event.target as HTMLInputElement).checked })" /> Especialización total</label>
+                <button type="button" class="button wide" @click="newEntity(entity.id)">Añadir subtipo <Plus :size="15" /></button>
+                <ul v-if="entity.specialization.subtypes.length" class="subtype-list">
+                  <li v-for="subtype in entity.specialization.subtypes" :key="subtype">
+                    <button type="button" class="subtype-link" @click="choose(subtype)">{{ nameOf(subtype) }}</button>
+                    <button type="button" class="icon-button" :aria-label="`Desvincular ${nameOf(subtype)}`"
+                      @click="editSpecialization({ subtypes: entity.specialization.subtypes.filter((id) => id !== subtype) })"><Trash2 :size="14" /></button>
+                  </li>
+                </ul>
               </div>
             </template>
-            <p v-else-if="selection.length" class="muted">{{ selection.length }} elementos seleccionados. Puedes moverlos juntos o eliminar la selección.</p>
-            <p v-else class="muted">Selecciona una entidad o una relación para editar su nombre, atributos y cardinalidades.</p>
-          </div>
-        </aside>
-      </div>
-      <footer class="editor-footer">
-        <span role="status">{{ tool === 'relation' ? connectionHint : tool === 'pan' ? 'Arrastra para recorrer el diagrama · Esc para volver a seleccionar' : notice || 'Rueda para acercar · Mano para desplazar' }}</span>
-        <span>{{ er.entities.length }} entidades · {{ er.relationships.length }} relaciones</span>
-      </footer>
-      <dialog ref="restoreDialog" class="dialog" aria-labelledby="restore-title">
-        <form @submit.prevent="restoreSaved">
-          <h2 id="restore-title">Restaurar el diagrama</h2>
-          <p>Recupera el último guardado manual de este proyecto. Puedes deshacer la restauración.</p>
-          <div class="dialog-actions">
-            <button type="button" class="button" @click="restoreDialog?.close()">Cancelar</button>
-            <button type="submit" class="button primary">Restaurar guardado</button>
-          </div>
-        </form>
-      </dialog>
-      <dialog ref="imageDialog" class="dialog" aria-labelledby="image-title">
-        <h2 id="image-title">Descargar imagen</h2>
-        <p>Elige PNG para una imagen de píxeles o SVG para una imagen vectorial.</p>
-        <div class="dialog-actions">
-          <button type="button" class="button" @click="imageDialog?.close()">Cancelar</button>
-          <button type="button" class="button" @click="downloadImage('svg')">Descargar SVG</button>
-          <button type="button" class="button primary" @click="downloadImage('png')">Descargar PNG</button>
+            <template v-if="relation && selectedEnd">
+              <label class="check"><input type="checkbox" :checked="relation.identifying" @change="setIdentifying" /> Relación de identificación</label>
+              <div class="property-section">
+                <label class="connect-control">
+                  <input type="checkbox" role="switch" :checked="hasExactConstraints" @change="setExact(($event.target as HTMLInputElement).checked)" />
+                  <span>Restricciones exactas</span>
+                </label>
+                <label class="field">Cardinalidades para <select v-model.number="endIndex">
+                  <option v-for="(end, index) in relation.ends" :key="index" :value="index">{{ nameOf(end.entityId) }} · {{ index ? 'Destino' : 'Origen' }}</option>
+                </select></label>
+                <div :key="endIndex" class="field-pair">
+                  <label class="field">Cardinalidad mínima
+                    <input v-if="hasExactConstraints" type="number" min="0" step="1" :value="selectedEnd.min" @change="cardinality('min', $event)" />
+                    <select v-else :value="selectedEnd.min ?? ''" @change="cardinality('min', $event)">
+                      <option value="">Sin especificar</option><option value="0">Opcional</option><option value="1">Obligatoria</option>
+                    </select>
+                  </label>
+                  <label class="field">Cardinalidad máxima
+                    <input v-if="hasExactConstraints" :value="selectedEnd.max" placeholder="Número o N" @change="cardinality('max', $event)" />
+                    <select v-else :value="selectedEnd.max ?? ''" @change="cardinality('max', $event)">
+                      <option value="">Sin especificar</option><option value="1">Una</option><option value="N">Muchas</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="field">Rol<input :key="endIndex" :value="selectedEnd.role ?? ''" maxlength="120" @change="(event) => editRelation((item) => { item.ends[endIndex].role = (event.target as HTMLInputElement).value.trim() || undefined })" /></label>
+              </div>
+            </template>
+            <div v-if="item" class="property-section">
+              <button type="button" class="button wide add-attribute" @click="addAttribute()">Añadir atributo <Plus :size="16" /></button>
+              <AttributeFields v-for="attribute in item.attributes" :key="attribute.id" :attribute="attribute" :selected="attributeSelection"
+                @change="changeAttribute" @add="addAttribute" @remove="removeAttribute" />
+              <button v-if="entity" type="button" class="button wide" @click="createRelationship(entity.id, entity.id)">
+                Añadir relación reflexiva <Plus :size="15" />
+              </button>
+            </div>
+          </template>
+          <p v-else-if="selection.length" class="muted">{{ selection.length }} elementos seleccionados. Puedes moverlos juntos o eliminar la selección.</p>
+          <p v-else class="muted">Selecciona una entidad o una relación para editar su nombre, atributos y cardinalidades.</p>
         </div>
-      </dialog>
-    </main>
-    <main v-else class="project-main">
+      </aside>
+    </div>
+    <footer class="editor-footer">
+      <span role="status">{{ tool === 'relation' ? connectionHint : tool === 'pan' ? 'Arrastra para recorrer el diagrama · Esc para volver a seleccionar' : notice || 'Rueda para acercar · Mano para desplazar' }}</span>
+      <span>{{ er.entities.length }} entidades · {{ er.relationships.length }} relaciones</span>
+    </footer>
+    <dialog ref="restoreDialog" class="dialog" aria-labelledby="restore-title">
+      <form @submit.prevent="restoreSaved">
+        <h2 id="restore-title">Restaurar el diagrama</h2>
+        <p>Recupera el último guardado manual de este proyecto. Puedes deshacer la restauración.</p>
+        <div class="dialog-actions">
+          <button type="button" class="button" @click="restoreDialog?.close()">Cancelar</button>
+          <button type="submit" class="button primary">Restaurar guardado</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog ref="imageDialog" class="dialog" aria-labelledby="image-title">
+      <h2 id="image-title">Descargar imagen</h2>
+      <p>Elige PNG para una imagen de píxeles o SVG para una imagen vectorial.</p>
+      <div class="dialog-actions">
+        <button type="button" class="button" @click="imageDialog?.close()">Cancelar</button>
+        <button type="button" class="button" @click="downloadImage('svg')">Descargar SVG</button>
+        <button type="button" class="button primary" @click="downloadImage('png')">Descargar PNG</button>
+      </div>
+    </dialog>
+  </div>
+  <div v-else class="project-scroll">
       <p v-if="loading" role="status">Abriendo proyecto…</p>
       <p v-else class="alert" role="alert">{{ error }}</p>
-    </main>
   </div>
 </template>
