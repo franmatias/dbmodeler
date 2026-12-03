@@ -1,8 +1,9 @@
 import ELK, { type ElkExtendedEdge, type ElkNode } from 'elkjs/lib/elk.bundled.js'
 import type { Attribute, Diagram, ProjectFile } from '../../domain/model/project'
+import { diagramBounds, placeNodes, type LayoutAlgorithm } from '../../domain/layout'
 import { cardinalityLabel, displaysExactCardinalities, type Point } from './diagram'
 
-export async function layoutChen(project: ProjectFile, diagram: Diagram) {
+export async function layoutChen(project: ProjectFile, diagram: Diagram, algorithm: LayoutAlgorithm = 'layered') {
   const { entities, relationships } = project.models.er
   const children: ElkNode[] = []
   const edges: ElkExtendedEdge[] = []
@@ -51,11 +52,16 @@ export async function layoutChen(project: ProjectFile, diagram: Diagram) {
   }
   for (const note of diagram.notes ?? []) addNode('n:' + note.id, note.id, 220, 110)
 
-  const graph = await new ELK().layout<ElkNode>({
+  const arranged = algorithm !== 'layered' ? placeNodes(
+    children.map(({ id, width, height }) => ({ id, width: width ?? 0, height: height ?? 0 })),
+    edges.map(({ sources, targets }) => ({ source: sources[0], target: targets[0] })), algorithm,
+  ) : undefined
+  const graph = arranged ? { ...diagramBounds(arranged), children: arranged as ElkNode[], edges: [] }
+    : await new ELK().layout<ElkNode>({
     id: 'chen',
     layoutOptions: {
       'elk.algorithm': 'layered',
-      'elk.direction': 'DOWN',
+      'elk.direction': 'RIGHT',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.spacing.nodeNode': '32',
       'elk.spacing.componentComponent': '55',

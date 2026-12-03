@@ -37,6 +37,11 @@ const multiplicities = [
     <section>
       <h3>Entidades, relaciones y jerarquías</h3>
       <p>Un rectángulo es una entidad y un rombo representa una relación. El doble contorno distingue una entidad débil o su relación de identificación. En una jerarquía, <strong>d</strong> indica subtipos disjuntos y <strong>o</strong> indica que pueden solaparse. La doble línea hacia el supertipo indica especialización total.</p>
+      <dl class="help-concepts">
+        <div><dt>Entidad fuerte</dt><dd>Se identifica con sus propios atributos. El ISBN puede identificar un libro.</dd></div>
+        <div><dt>Entidad débil</dt><dd>Necesita el identificador de su propietaria y un discriminante. El número de ejemplar distingue ejemplares del mismo libro. La pareja ISBN y número identifica un ejemplar de toda la biblioteca.</dd></div>
+        <div><dt>Relación identificadora</dt><dd>Vincula una entidad débil con su propietaria. En la conversión, parte de la clave primaria del ejemplar viene de la clave del libro.</dd></div>
+      </dl>
     </section>
     <section>
       <h3>Cardinalidad</h3>
@@ -55,6 +60,16 @@ const multiplicities = [
       <p><strong>Ejemplo.</strong> Cada pedido corresponde a un solo cliente. Un cliente puede tener cero o muchos pedidos. Usa <strong>Restricciones exactas</strong> si quieres precisar un límite como <strong>(2, 5)</strong>. Un límite sin especificar queda sin marca.</p>
     </section>
     <section>
+      <h3>Tipos de relaciones</h3>
+      <dl class="help-concepts">
+        <div><dt>Uno a uno · 1:1</dt><dd>Una persona tiene como máximo un carné activo y cada carné corresponde a una persona.</dd></div>
+        <div><dt>Uno a muchos · 1:N</dt><dd>Un libro puede tener varios ejemplares. Cada ejemplar pertenece a un libro.</dd></div>
+        <div><dt>Muchos a muchos · N:M</dt><dd>Un pedido contiene varios productos y un producto puede aparecer en varios pedidos. La cantidad pertenece a la relación Detalle.</dd></div>
+        <div><dt>Reflexiva</dt><dd>Participa dos veces la misma entidad. Una asignatura puede ser prerrequisito de otra. Los roles previa y posterior distinguen ambos extremos.</dd></div>
+        <div><dt>Ternaria</dt><dd>Una relación puede depender a la vez de tres entidades. Por ejemplo, un proveedor suministra un producto a una sede y la cantidad depende de la combinación completa.</dd></div>
+      </dl>
+    </section>
+    <section>
       <h3>Atributos compactos</h3>
       <dl class="help-symbols">
         <div v-for="symbol in symbols" :key="symbol.label">
@@ -68,6 +83,7 @@ const multiplicities = [
     <section>
       <h3>Esquema relacional</h3>
       <p>Cada tabla contiene columnas. <strong>PK</strong> identifica una fila y <strong>FK</strong> referencia una clave de otra tabla o de la misma. Una clave compuesta utiliza varias columnas. Una relación N:M suele generar una tabla intermedia con dos claves foráneas.</p>
+      <p>En un esquema en estrella, la <strong>tabla de hechos</strong> registra medidas como unidades e importe. Las <strong>dimensiones</strong> aportan el contexto para analizarlas, como fecha, tienda y producto. La granularidad define qué representa una fila. En <strong>Ventas en estrella</strong>, cada fila es una línea de tique.</p>
     </section>
   </dialog>
 </template>

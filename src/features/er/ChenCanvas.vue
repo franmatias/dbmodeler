@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { Expand, Hand, Minus, Plus } from 'lucide-vue-next'
+import DiagramMinimap from '../../components/DiagramMinimap.vue'
 import type { Diagram, ProjectFile } from '../../domain/model/project'
 import AttributeSymbol from './AttributeSymbol.vue'
 import CrowFoot from './CrowFoot.vue'
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 }>()
 const svg = ref<SVGSVGElement>()
 const scene = ref<SVGGElement>()
+const size = shallowRef({ width: 0, height: 0 })
 const viewport = shallowRef<Diagram['viewport']>(props.diagram.viewport)
 const positions = shallowRef<Record<string, Point>>({})
 const box = shallowRef<{ start: Point; end: Point }>()
@@ -59,6 +61,23 @@ const edges = computed(() => getEdges(props.project, nodes.value).map((edge) => 
     : markerTransform(edge, routes.value.get('r:' + edge.key)?.points),
 })))
 const specializations = computed(() => getSpecializations(props.project, nodes.value, props.diagram))
+const mapItems = computed(() => [
+  ...nodes.value.map(({ id, x, y, relationship }) => ({ id, x: x - (relationship ? 85 : 76), y: y - (relationship ? 42 : 25), width: relationship ? 170 : 152, height: relationship ? 84 : 50 })),
+  ...attributes.value.map(({ item, x, y }) => ({ id: item.id, x: x - 63, y: y - 20, width: 126, height: 40 })),
+  ...notes.value.map(({ id, x, y, lines }) => ({ id, x: x - 110, y: y - lines.length * 9 - 8, width: 220, height: lines.length * 18 + 16 })),
+])
+const mapViewport = computed(() => ({
+  x: -viewport.value.x / viewport.value.zoom, y: -viewport.value.y / viewport.value.zoom,
+  width: size.value.width / viewport.value.zoom, height: size.value.height / viewport.value.zoom,
+}))
+watch(svg, (element, _, cleanup) => {
+  if (!element) return
+  const measure = () => { size.value = { width: element.clientWidth, height: element.clientHeight } }
+  const observer = new ResizeObserver(measure)
+  measure()
+  observer.observe(element)
+  cleanup(() => observer.disconnect())
+})
 const routes = computed(() => new Map(Object.keys(positions.value).length ? [] : props.diagram.layout?.routes.map((route) => [route.key, route])))
 
 function routePath(key: string, from: Point, to: Point) {
@@ -203,6 +222,10 @@ function panBy(x: number, y: number) {
   viewport.value = { ...viewport.value, x: viewport.value.x + x, y: viewport.value.y + y }
   emit('viewport', viewport.value)
 }
+function recenter(point: Point) {
+  if (!gesture) panBy(size.value.width / 2 - point.x * viewport.value.zoom - viewport.value.x,
+    size.value.height / 2 - point.y * viewport.value.zoom - viewport.value.y)
+}
 
 defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
 </script>
@@ -296,6 +319,7 @@ defineExpose({ center, zoom, fit, reset, cancel, panBy, scene })
       </g>
     </svg>
     <div v-if="!selectables.length" class="canvas-empty"><slot /></div>
+    <DiagramMinimap :items="mapItems" :viewport="mapViewport" @center="recenter" />
     <div class="canvas-controls" aria-label="Controles de zoom">
       <button type="button" aria-label="Desplazar lienzo" title="Desplazar lienzo (H)" :aria-pressed="tool === 'pan'" @click="emit('togglePan')"><Hand :size="17" /></button>
       <button type="button" aria-label="Alejar" title="Alejar" @click="zoom(1 / 1.2)"><Minus :size="16" /></button>

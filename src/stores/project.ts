@@ -63,8 +63,8 @@ export const useProjectStore = defineStore('project', () => {
     const document = checkpoint.value
     if (!document) return
     edit((draft) => {
-      const { models, diagrams, settings } = structuredClone(document)
-      Object.assign(draft, { models, diagrams, settings })
+      const { models, diagrams, settings, relationalLayout } = structuredClone(document)
+      Object.assign(draft, { models, diagrams, settings, relationalLayout })
     })
   }
 
@@ -82,6 +82,10 @@ export const useProjectStore = defineStore('project', () => {
     const previous = active.value
     const next = structuredClone(previous)
     update(next)
+    if (next.relationalLayout?.positions.length) {
+      const ids = new Set(next.models.relational?.tables.map(({ id }) => id))
+      next.relationalLayout.positions = next.relationalLayout.positions.filter(({ id }) => ids.has(id))
+    }
     if (previous.diagrams.some((view) => view.layout?.routes.length)) {
       const erChanged = JSON.stringify(previous.models.er) !== JSON.stringify(next.models.er)
       for (const view of next.diagrams) {

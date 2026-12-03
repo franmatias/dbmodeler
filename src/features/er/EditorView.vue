@@ -2,7 +2,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
-import { ArrowLeft, ChevronDown, ChevronUp, Database, Diamond, Download, ImageDown, LayoutGrid, Plus, Redo2, RotateCcw, Save, Square, Tag, Trash2, Undo2 } from 'lucide-vue-next'
+import { ArrowLeft, ChevronDown, ChevronUp, Database, Diamond, Download, ImageDown, Plus, Redo2, RotateCcw, Save, Square, Tag, Trash2, Undo2 } from 'lucide-vue-next'
+import LayoutPicker from '../../components/LayoutPicker.vue'
+import type { LayoutAlgorithm } from '../../domain/layout'
 import ThemePicker from '../../components/ThemePicker.vue'
 import { createAttribute, filename, MAX_NOTES, newId, type Attribute, type Diagram, type DiagramAppearance, type ProjectFile, type Relationship, type RelationshipEnd, type Specialization } from '../../domain/model/project'
 import { es } from '../../i18n/es'
@@ -452,7 +454,7 @@ async function downloadImage(format: 'png' | 'svg') {
   } finally { downloadingImage.value = false }
 }
 
-function autoArrange() {
+function autoArrange(algorithm: LayoutAlgorithm) {
   const project = active.value
   const view = diagram.value
   if (!project || !view || !er.value?.entities.length || layoutWorker) return
@@ -491,7 +493,7 @@ function autoArrange() {
     }
     worker.onmessage = (event) => finish(event.data)
     worker.onerror = () => finish(null)
-    worker.postMessage({ project, diagram: view })
+    worker.postMessage({ project, diagram: view, algorithm })
   } catch {
     layoutWorker?.terminate()
     layoutWorker = undefined
@@ -617,7 +619,7 @@ onBeforeUnmount(() => {
             :title="store.checkpoint ? 'Recuperar el último guardado manual' : 'Pulsa Guardar para crear un punto de restauración'"
             @click="restoreDialog?.showModal()"><RotateCcw :size="16" /> Restaurar</button>
           <button type="button" class="button" aria-haspopup="dialog" :disabled="!hasDiagramContent || downloadingImage" @click="imageDialog?.showModal()"><ImageDown :size="16" /> Descargar imagen</button>
-          <button type="button" class="button" :disabled="!er.entities.length || arranging" @click="autoArrange"><LayoutGrid :size="16" /> {{ arranging ? 'Organizando…' : 'Organizar' }}</button>
+          <LayoutPicker :disabled="!er.entities.length || arranging" @arrange="autoArrange" />
         </div>
         <label v-if="active.diagrams.length > 1" class="diagram-picker">Diagrama
           <select :value="diagram.id" @change="diagramId = ($event.target as HTMLSelectElement).value">

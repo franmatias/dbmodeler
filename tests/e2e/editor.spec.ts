@@ -221,6 +221,7 @@ test('ajusta, personaliza, exporta y restaura el ejemplo avanzado', async ({ pag
   expect(vector).toContain('#ffe4bb')
 
   await page.getByRole('button', { name: 'Organizar' }).click()
+  await page.getByRole('button', { name: 'Izquierda-derecha', exact: false }).click()
   await expect(person).not.toHaveAttribute('transform', initialPosition!)
   await expect(page.locator('.chen-edge path')).toHaveCount(14)
   await expect(page.getByRole('status').filter({ hasText: /^Guardado$/ })).toBeVisible()
@@ -365,6 +366,78 @@ test('genera SQL, conserva la salida y avisa cuando cambia el esquema', async ({
   await expect(page.getByRole('button', { name: 'Descargar .sql' })).toBeDisabled()
   await page.getByRole('button', { name: 'Regenerar SQL' }).click()
   await expect(page.getByLabel('Código SQL')).toContainText('CREATE TABLE "tabla_1"')
+})
+
+test('navega el relacional, conserva las posiciones y exporta el diagrama completo', async ({ page }) => {
+  await page.goto('./')
+  await page.getByRole('button', { name: 'Abrir ejemplo', exact: true }).click()
+  await expect(page.getByRole('group', { name: /^Minimapa/ })).toBeVisible()
+  await page.getByRole('link', { name: 'Relacional', exact: true }).click()
+  await page.getByRole('button', { name: 'Convertir modelo ER' }).click()
+  await page.getByRole('button', { name: 'Aplicar conversión' }).click()
+  const diagram = page.getByRole('group', { name: 'Lienzo relacional' })
+  const node = diagram.getByRole('button', { name: 'Seleccionar tabla pedido en el diagrama' })
+  await expect(node).toBeVisible()
+  const before = (await node.getAttribute('transform'))!
+  const box = (await node.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 34, box.y + box.height / 2 + 24, { steps: 4 })
+  await page.mouse.up()
+  await expect(node).not.toHaveAttribute('transform', before)
+  const moved = (await node.getAttribute('transform'))!
+  const minimap = page.getByRole('group', { name: /^Minimapa/ })
+  const originalView = (await diagram.getAttribute('viewBox'))!
+  await minimap.press('ArrowRight')
+  await expect(diagram).not.toHaveAttribute('viewBox', originalView)
+  await expect(node).toHaveAttribute('transform', moved)
+
+  await page.getByRole('button', { name: 'Resaltar referencias' }).click()
+  await expect(diagram.locator('animateMotion')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Pantalla completa', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Salir de pantalla completa' })).toBeVisible()
+  await page.getByRole('button', { name: 'Salir de pantalla completa' }).click()
+  for (const [label, extension] of [['SVG', 'svg'], ['PNG', 'png']]) {
+    await page.getByRole('button', { name: 'Exportar imagen relacional' }).click()
+    const pending = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Descargar ' + label }).click()
+    const image = await pending
+    expect(image.suggestedFilename()).toBe('Clientes y pedidos-relacional.' + extension)
+    const bytes = await readFile(await image.path())
+    if (extension === 'svg') {
+      expect(bytes.toString()).toContain('rel-fk-link')
+      expect(bytes.toString()).not.toContain('animateMotion')
+    } else expect(bytes.subarray(1, 4).toString()).toBe('PNG')
+  }
+  await expect(page.getByRole('status').filter({ hasText: /^Guardado$/ })).toBeVisible()
+  await page.reload()
+  await expect(node).toHaveAttribute('transform', moved)
+  await page.getByRole('button', { name: 'Organizar' }).click()
+  await page.getByRole('button', { name: 'Compacto', exact: false }).click()
+  await expect(node).not.toHaveAttribute('transform', moved)
+})
+
+test('la galería abre copias independientes y muestra Ventas en estrella en Relacional', async ({ page }) => {
+  await page.goto('./')
+  const library = page.getByRole('button', { name: 'Abrir copia de Biblioteca' })
+  await library.click()
+  await expect(page.getByRole('heading', { name: 'Biblioteca', exact: true })).toBeVisible()
+  const firstUrl = page.url()
+  await page.getByRole('button', { name: 'Entidad Libro', exact: true }).press('Enter')
+  const name = page.getByRole('textbox', { name: 'Nombre', exact: true })
+  await name.fill('Libro editado')
+  await name.press('Enter')
+  await page.getByRole('link', { name: 'Mis proyectos', exact: true }).click()
+  await library.click()
+  await expect(page.getByRole('button', { name: 'Entidad Libro', exact: true })).toBeVisible()
+  expect(page.url()).not.toBe(firstUrl)
+  await page.getByRole('link', { name: 'Mis proyectos', exact: true }).click()
+  await page.getByRole('button', { name: 'Abrir copia de Ventas en estrella' }).click()
+  await expect(page).toHaveURL(/\/relational$/)
+  const diagram = page.getByRole('group', { name: 'Lienzo relacional' })
+  await expect(diagram.getByRole('button', { name: 'Seleccionar tabla venta en el diagrama' })).toBeVisible()
+  await expect(diagram.locator('.rel-fk-link')).toHaveCount(4)
+  await expect(page.getByText('Una fila por línea de tique. Medidas aditivas', { exact: false })).toBeVisible()
 })
 
 test.describe('pantalla táctil', () => {

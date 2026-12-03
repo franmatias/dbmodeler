@@ -1,0 +1,19 @@
+import { expect, it } from 'vitest'
+import { examples } from '../../src/domain/model/examples'
+import { parseProject } from '../../src/domain/model/project'
+
+it('abre cada ejemplo con nuevos identificadores y modelos válidos', () => {
+  expect(examples).toHaveLength(5)
+  for (const example of examples) {
+    const first = parseProject(JSON.stringify(example.create()))
+    const second = parseProject(JSON.stringify(example.create()))
+    expect(first.project.id).not.toBe(second.project.id)
+    expect(first.models.er.entities[0].id).not.toBe(second.models.er.entities[0].id)
+    expect(first.models.relational?.tables.length).toBeGreaterThan(3)
+    if (example.id === 'sales') {
+      const fact = first.models.relational?.tables.find(({ name }) => name === 'venta')
+      expect(fact?.foreignKeys).toHaveLength(4)
+      expect(first.relationalLayout?.positions).toHaveLength(5)
+    }
+  }
+})

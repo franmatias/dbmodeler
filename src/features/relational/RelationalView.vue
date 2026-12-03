@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { onBeforeRouteLeave } from 'vue-router'
 import { ArrowDown, ArrowLeft, ArrowUp, Download, GitBranch, KeyRound, Link2, Plus, Redo2, RotateCcw, Table2, Trash2, Undo2 } from 'lucide-vue-next'
 import ThemePicker from '../../components/ThemePicker.vue'
-import { filename, newId } from '../../domain/model/project'
+import { filename, newId, type RelationalDiagramLayout } from '../../domain/model/project'
 import type { ConversionOptions } from '../../domain/model/convert'
 import { columnTypes, defaultType, deleteColumns, validateRelational, type Column, type ColumnType, type ForeignKey,
   type RelationalModel, type Table } from '../../domain/model/relational'
@@ -82,6 +82,9 @@ function change(update: (model: RelationalModel) => void) {
     error.value = (reason as Error).message
     return false
   }
+}
+function saveLayout(layout: RelationalDiagramLayout) {
+  store.edit((document) => { document.relationalLayout = layout })
 }
 
 async function applyConversion(next: RelationalModel, options: ConversionOptions) {
@@ -312,12 +315,14 @@ function exportJson() {
                 <button type="button" class="icon-button" aria-label="Rehacer" title="Rehacer" :disabled="!store.canRedo" @click="store.redo(); error = ''"><Redo2 :size="17" /></button>
               </div>
             </div>
+            <p v-if="store.active.project.tags?.includes('esquema-estrella')" class="muted star-grain">{{ store.active.project.description }}</p>
             <p v-if="!table" class="muted">Añade una tabla para definir sus columnas y claves.</p>
             <template v-else>
               <button type="button" class="button small diagram-toggle" :aria-expanded="showDiagram" @click="showDiagram = !showDiagram">
                 {{ showDiagram ? 'Plegar diagrama' : 'Mostrar diagrama' }}
               </button>
-              <RelationalDiagram v-if="showDiagram" :model="model" :selected="table.id" @select="selection = $event; error = ''" />
+              <RelationalDiagram v-if="showDiagram" :model="model" :layout="store.active.relationalLayout"
+                :title="store.active.project.name" :selected="selection" @select="selection = $event; error = ''" @layout="saveLayout" />
               <div class="rel-table-title">
                 <label class="field">Nombre de tabla<input ref="nameInput" :key="table.id" :value="table.name" maxlength="120" @change="setTableName" /></label>
                 <button type="button" class="button danger" @click="confirmDelete()"><Trash2 :size="15" /> Eliminar tabla</button>

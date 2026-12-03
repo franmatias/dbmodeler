@@ -1,6 +1,7 @@
 
 import * as v from 'valibot'
 import { relationalSchema, validateRelational } from './relational'
+import { algorithms } from '../layout'
 
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(120))
 const name = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(120))
@@ -72,6 +73,12 @@ const diagram = v.object({
     routes: v.array(v.object({ key: v.pipe(v.string(), v.maxLength(400)), points: v.pipe(v.array(point), v.minLength(2)), label: v.optional(point) })),
   })),
 })
+const relCoordinate = v.pipe(v.number(), v.finite(), v.minValue(-1000000), v.maxValue(1000000))
+const relationalLayout = v.object({
+  algorithm: v.picklist(algorithms),
+  positions: v.pipe(v.array(v.object({ id, x: relCoordinate, y: relCoordinate })), v.maxLength(500)),
+  display: v.optional(v.object({ types: v.boolean(), keys: v.boolean(), compact: v.boolean() })),
+})
 const schema = v.object({
   format: v.literal('dbmodeler-project'), formatVersion: v.literal('1.0.0'),
   generator: v.object({ name, version: id }),
@@ -92,6 +99,7 @@ const schema = v.object({
     isaStrategy: v.picklist(['superAndSubTables', 'singleTable', 'concreteTables']),
   }),
   models: v.strictObject({ er, relational: v.optional(relationalSchema) }),
+  relationalLayout: v.optional(relationalLayout),
   diagrams: v.pipe(v.array(diagram), v.minLength(1), v.maxLength(20)),
 })
 
@@ -103,6 +111,7 @@ export type Specialization = v.InferOutput<typeof specialization>
 export const MAX_NOTES = 500
 export type Diagram = v.InferOutput<typeof diagram>
 export type DiagramAppearance = v.InferOutput<typeof appearance>
+export type RelationalDiagramLayout = v.InferOutput<typeof relationalLayout>
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 
 export function newId() {
@@ -237,6 +246,14 @@ export function parseProject(input: string): ProjectFile {
     }
     const error = validateRelational(relational)
     if (error) throw new Error(error)
+  }
+  if (document.relationalLayout) {
+    const tableIds = new Set(relational?.tables.map(({ id }) => id))
+    const located = new Set<string>()
+    for (const { id } of document.relationalLayout.positions) {
+      if (!tableIds.has(id) || located.has(id)) throw new Error('El diagrama relacional contiene posiciones inválidas.')
+      located.add(id)
+    }
   }
   const subtypes = new Map(entities.map(({ id, specialization }) => [id, specialization?.subtypes ?? []]))
   const visiting = new Set<string>()

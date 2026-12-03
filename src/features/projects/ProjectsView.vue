@@ -2,15 +2,17 @@
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, BookOpen, Database, FolderOpen, GitFork, Plus, ShieldCheck, Upload } from 'lucide-vue-next'
+import { ArrowRight, BookOpen, Database, FolderOpen, GitFork, GraduationCap, HeartPulse, Plus, ShieldCheck, ShoppingCart, Star, Upload } from 'lucide-vue-next'
 import ThemePicker from '../../components/ThemePicker.vue'
 import { copyProject, createProject, exampleProject, MAX_FILE_BYTES, parseProject, type ProjectFile } from '../../domain/model/project'
 import { advancedExample } from '../../domain/model/advancedExample'
+import { examples } from '../../domain/model/examples'
 import { deleteProject, listProjects, readProject, writeProject } from '../../services/storage'
 import { es } from '../../i18n/es'
 import { getBounds, getEdges, getNodes } from '../er/diagram'
 
 const router = useRouter()
+const exampleIcons = { library: BookOpen, shop: ShoppingCart, hospital: HeartPulse, university: GraduationCap, sales: Star }
 const projects = shallowRef<{ document: ProjectFile; preview: ReturnType<typeof preview> }[]>([])
 const busy = ref(true)
 const error = ref('')
@@ -52,7 +54,8 @@ function edit(kind: typeof action.value, project?: ProjectFile) {
 }
 
 async function open(project: ProjectFile) {
-  await router.push({ name: 'er', params: { id: project.project.id } })
+  const view = project.project.tags?.includes('esquema-estrella') && project.models.relational ? 'relational' : 'er'
+  await router.push({ name: view, params: { id: project.project.id } })
 }
 
 async function saveNew(project: ProjectFile) {
@@ -167,6 +170,19 @@ const dialogTitle = {
         <button type="button" class="button" :disabled="busy" @click="run(() => saveNew(advancedExample()))">
           <BookOpen :size="17" /> Abrir ejemplo avanzado
         </button>
+      </section>
+      <section class="examples-gallery" aria-labelledby="gallery-title">
+        <h2 id="gallery-title">Galería de ejemplos</h2>
+        <p>Cada ejemplo se abre como un proyecto editable independiente.</p>
+        <ul class="examples-grid">
+          <li v-for="example in examples" :key="example.id">
+            <span class="empty-icon"><component :is="exampleIcons[example.id]" :size="21" aria-hidden="true" /></span>
+            <h3>{{ example.name }}</h3>
+            <p>{{ example.description }}</p>
+            <button type="button" class="button" :disabled="busy" :aria-label="'Abrir copia de ' + example.name"
+              @click="run(() => saveNew(example.create()))">Abrir como copia <ArrowRight :size="15" /></button>
+          </li>
+        </ul>
       </section>
       <p class="privacy"><ShieldCheck :size="15" /> Los proyectos se guardan en este navegador.</p>
     </main>

@@ -31,9 +31,9 @@ pnpm test:e2e
 4. Ajusta los roles y las cardinalidades de cada extremo. Usa **Restricciones exactas** para mostrar el par numérico. Con la opción desactivada, usa las cardinalidades de patas de gallo, que admiten dejar el mínimo o el máximo sin especificar.
 5. Usa **Guardar** para crear un punto de restauración en este navegador. **Restaurar** recupera ese punto aunque el autoguardado haya registrado cambios posteriores. **Exportar JSON** descarga una copia portátil y **Descargar imagen** guarda el diagrama completo en PNG o SVG.
 
-La mano de la barra de zoom permite desplazar el lienzo arrastrando. También se activa con **H**. **Ajustar a pantalla** encuadra el contenido. **Organizar** distribuye los símbolos en capas, incluidos atributos y etiquetas, y traza las conexiones en ángulo recto. El resultado se puede deshacer. En **Ajustes** puedes elegir entre atributos en óvalos o en círculos con nombre, además de personalizar el fondo, el trazo, la cuadrícula, los bordes y las conexiones.
+La mano de la barra de zoom permite desplazar el lienzo ER arrastrando. También se activa con **H**. Ambos diagramas tienen un minimapa interactivo para recentrar la vista. **Organizar** ofrece cuatro distribuciones: Izquierda-derecha, Pipeline, Snowflake y Compacto. El resultado se puede deshacer. En **Ajustes** puedes elegir entre atributos en óvalos o en círculos con nombre, además de personalizar el fondo, el trazo, la cuadrícula, los bordes y las conexiones.
 
-En **Mis proyectos**, abre **Campus de formación** para ver jerarquías de dos niveles, una entidad débil, una relación identificadora, una reflexiva, atributos compuestos y cardinalidades exactas.
+En **Mis proyectos**, la galería abre como copia **Biblioteca**, **Tienda**, **Hospital**, **Universidad** y **Ventas en estrella**. El ejemplo de ventas se abre en el editor relacional, con la tabla de hechos y sus cuatro dimensiones. **Campus de formación** muestra jerarquías de dos niveles, una entidad débil, una relación identificadora, una reflexiva, atributos compuestos y cardinalidades exactas.
 
 ## Alcance actual
 
@@ -43,7 +43,7 @@ En la pestaña **Relacional** puedes añadir tablas y columnas, establecer nulab
 
 Si el proyecto contiene entidades, **Convertir modelo ER** muestra qué tablas se crearán, modificarán o eliminarán y qué reglas se aplican. Al reemplazar un esquema previo se conserva una copia local que se puede recuperar desde la pestaña **Relacional**. La estrategia de jerarquías emplea una tabla por supertipo y una por subtipo, vinculadas por su clave.
 
-El **Diagrama relacional** muestra tablas, tipos y claves, con conexiones desde cada columna foránea hasta su referencia. Selecciona una tabla en el diagrama para editarla. **Ayuda** explica los símbolos de los atributos, la cardinalidad y las claves con ejemplos.
+El **Diagrama relacional** muestra tablas, tipos y claves, con conexiones desde cada columna foránea hasta su referencia. Arrastra las tablas para ajustar la disposición o selecciónalas para editarlas. **Resaltar referencias** muestra el sentido de las líneas de la tabla seleccionada, o de todas si no hay selección. El diagrama se puede ver a pantalla completa y exportar como PNG o SVG. El menú **Vista** permite ocultar tipos o claves y reducir el tamaño de las tarjetas. **Ayuda** explica entidades fuertes y débiles, relaciones, cardinalidades y claves con ejemplos.
 
 En **SQL** puedes generar DDL para MySQL/MariaDB, PostgreSQL o SQLite, copiarlo y descargarlo. La última salida de cada dialecto se guarda en el navegador. Si cambia el esquema relacional, la salida queda marcada hasta que la regeneres.
 

@@ -1,7 +1,7 @@
 import { download } from '../../services/download'
 import diagramStyles from './diagram.css?raw'
 
-export async function exportImage(scene: SVGGElement, filename: string, format: 'png' | 'svg') {
+export async function exportImage(scene: SVGGElement, filename: string, format: 'png' | 'svg', styles = diagramStyles) {
   const bounds = scene.getBBox()
   const padding = 32
   const width = Math.max(bounds.width, 1) + padding * 2
@@ -19,14 +19,14 @@ export async function exportImage(scene: SVGGElement, filename: string, format: 
   svg.setAttribute('height', String(imageHeight))
   const computed = getComputedStyle(scene)
   const style = document.createElementNS(ns, 'style')
-  const variables = ['--text', '--surface', '--line', '--accent', '--accent-soft', '--canvas',
+  const variables = ['--text', '--surface', '--line', '--accent', '--accent-soft', '--canvas', '--background', '--border', '--muted',
     '--diagram-bg', '--diagram-stroke', '--diagram-weight', '--diagram-corner', '--diagram-dash']
   for (const token of variables) {
     const value = computed.getPropertyValue(token).trim()
     if (value) svg.style.setProperty(token, value)
   }
   svg.style.fontFamily = computed.fontFamily
-  style.textContent = diagramStyles
+  style.textContent = styles
   svg.append(style)
 
   const background = document.createElementNS(ns, 'rect')
@@ -35,7 +35,9 @@ export async function exportImage(scene: SVGGElement, filename: string, format: 
   background.setAttribute('width', String(width))
   background.setAttribute('height', String(height))
   background.style.fill = 'var(--diagram-bg, var(--canvas))'
-  svg.append(background, scene.cloneNode(true))
+  const content = scene.cloneNode(true) as SVGGElement
+  content.querySelectorAll('[data-export-ignore]').forEach((item) => item.remove())
+  svg.append(background, content)
 
   const source = new XMLSerializer().serializeToString(svg)
   const vector = new Blob([source], { type: 'image/svg+xml;charset=utf-8' })

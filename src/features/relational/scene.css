@@ -1,0 +1,18 @@
+.rel-diagram-table { cursor: pointer; outline: none; }
+.rel-diagram-card { fill: var(--surface); stroke: var(--border); }
+.rel-diagram-header { fill: var(--background); }
+.rel-diagram-table:is([aria-pressed="true"], :focus-visible) .rel-diagram-card { stroke: var(--accent); stroke-width: 2; }
+.rel-diagram-table[aria-pressed="true"] .rel-diagram-header { fill: var(--accent-soft); }
+.rel-diagram-table text { fill: var(--text); font-size: 12px; dominant-baseline: middle; }
+.rel-diagram-table .rel-diagram-name { font-size: 14px; font-weight: 720; }
+.rel-diagram-table .rel-column-key { fill: var(--accent); font-size: 10px; font-weight: 720; }
+.rel-diagram-table .rel-column-type { fill: var(--muted); font-size: 10px; text-anchor: end; }
+.rel-compact .rel-diagram-table text { font-size: 10px; }
+.rel-compact .rel-diagram-table .rel-diagram-name { font-size: 12px; }
+.rel-compact .rel-diagram-table :is(.rel-column-key, .rel-column-type) { font-size: 9px; }
+.rel-diagram-column line { stroke: var(--border); }
+.rel-fk-link { fill: none; stroke: var(--line); stroke-width: 1.4px; }
+.rel-fk-link.is-related { stroke: var(--accent); stroke-width: 2.5px; }
+.rel-flow-dot { fill: var(--accent); stroke: var(--surface); stroke-width: .8px; }
+.rel-motion { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .rel-motion { display: none; } }
