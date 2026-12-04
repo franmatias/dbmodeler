@@ -9,6 +9,17 @@ const emit = defineEmits<{ update: [notes: AnalysisNotes] }>()
 const notes = computed(() => props.notes ?? emptyAnalysisNotes())
 const entityName = ref('')
 const attributes = ref<Record<string, string>>({})
+const checkedAttributes = ref<Record<string, string[]>>({})
+const availableAttributes = computed(() => {
+  const assigned = new Set(notes.value.entities.flatMap(({ attributes }) => attributes.map(analysisNameKey)))
+  const names = new Map<string, string>()
+  for (const hint of props.attributeHints) {
+    const name = hint.replace(/\s+/gu, ' ').trim()
+    const key = analysisNameKey(name)
+    if (name && name.length <= MAX_ANALYSIS_NAME && !assigned.has(key) && !names.has(key)) names.set(key, name)
+  }
+  return [...names.values()]
+})
 const message = ref('')
 const dropTarget = ref('')
 const error = ref('')
@@ -56,6 +67,25 @@ function addAttribute(id: string, value: string) {
   commit((draft) => draft.entities.find((item) => item.id === id)?.attributes.push(name))
   attributes.value[id] = ''
   message.value = `«${name}» añadido a ${entity.name}.`
+}
+
+function addCheckedAttributes(id: string) {
+  const checked = new Set(checkedAttributes.value[id] ?? [])
+  const names = availableAttributes.value.filter((name) => checked.has(name))
+  const entity = notes.value.entities.find((item) => item.id === id)
+  if (!entity || !names.length) return
+  if (entity.attributes.length + names.length > MAX_ANALYSIS_ITEMS) {
+    message.value = 'Reduce la selección para respetar el límite de atributos de la entidad.'
+    return
+  }
+  commit((draft) => draft.entities.find((item) => item.id === id)?.attributes.push(...names))
+  checkedAttributes.value = {}
+  message.value = `Se añadieron ${names.length} atributos a ${entity.name}.`
+}
+
+function toggleAttribute(id: string, name: string, selected: boolean) {
+  const checked = checkedAttributes.value[id] ?? []
+  checkedAttributes.value[id] = selected ? [...checked, name] : checked.filter((item) => item !== name)
 }
 
 function copyDrag(event: DragEvent, entityId: string) {
@@ -140,7 +170,6 @@ function saveHierarchy() {
 <template>
   <div class="problem-structured-notes">
     <datalist id="analysis-entity-hints"><option v-for="name in entityHints" :key="name" :value="name" /></datalist>
-    <datalist id="analysis-attribute-hints"><option v-for="name in attributeHints" :key="name" :value="name" /></datalist>
     <section class="problem-note-group" aria-labelledby="analysis-entities-title">
       <h3 id="analysis-entities-title">Entidades y atributos</h3>
       <form class="problem-note-row" @submit.prevent="addEntity">
@@ -165,10 +194,24 @@ function saveHierarchy() {
           </li>
         </ul>
         <form class="problem-note-row" @submit.prevent="addAttribute(entity.id, attributes[entity.id] ?? '')">
-          <input v-model="attributes[entity.id]" list="analysis-attribute-hints" :aria-label="'Nuevo atributo de ' + entity.name"
+          <input v-model="attributes[entity.id]" :aria-label="'Nuevo atributo de ' + entity.name"
             placeholder="Nuevo atributo" :maxlength="MAX_ANALYSIS_NAME" />
           <button type="submit" class="button small" :disabled="!attributes[entity.id]?.trim()">Añadir</button>
         </form>
+        <details v-if="availableAttributes.length" class="analysis-attribute-picker">
+          <summary>Elegir atributos del enunciado</summary>
+          <form @submit.prevent="addCheckedAttributes(entity.id)">
+            <fieldset class="problem-er-group">
+              <legend>Atributos disponibles</legend>
+              <label v-for="name in availableAttributes" :key="name" class="check">
+                <input type="checkbox" :checked="checkedAttributes[entity.id]?.includes(name)"
+                  @change="toggleAttribute(entity.id, name, ($event.target as HTMLInputElement).checked)" /> {{ name }}
+              </label>
+            </fieldset>
+            <button type="submit" class="button small"
+              :disabled="!availableAttributes.some((name) => checkedAttributes[entity.id]?.includes(name))">Añadir atributos seleccionados</button>
+          </form>
+        </details>
         <button type="button" class="button small" :disabled="!selection.trim()" @mousedown.prevent
           :aria-label="'Usar selección como atributo de ' + entity.name" @click="addAttribute(entity.id, selection)">Usar selección</button>
       </article>

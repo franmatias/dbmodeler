@@ -187,6 +187,8 @@ a { color: inherit; text-decoration: none; }
 .analysis-card { display: grid; gap: 6px; border: 1px solid var(--border); border-radius: 7px; padding: 8px; overflow-wrap: anywhere; }
 .analysis-drop-target { border-color: var(--accent); background: var(--accent-soft); }
 .analysis-card > button { justify-self: start; }
+.analysis-attribute-picker > summary { cursor: pointer; color: var(--accent); }
+.analysis-attribute-picker fieldset { max-height: 210px; overflow-y: auto; }
 .analysis-card-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .analysis-attribute-list { padding-inline-start: 18px; list-style: disc; }
 .analysis-attribute-list li { padding-block: 2px; }

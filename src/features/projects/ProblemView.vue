@@ -5,8 +5,8 @@ import ProjectWorkspace from '../../components/ProjectWorkspace.vue'
 import { useProjectWorkspace } from '../../composables/useProjectWorkspace'
 import { MAX_PROBLEM_NOTES, MAX_PROBLEM_NOTE_LENGTH, problemNoteCategories, type ProblemNoteCategory } from '../../domain/model/problemNotes'
 import { filename, newId } from '../../domain/model/project'
-import { addHighlightsToEr, copyHighlightsToNotes, erCandidates } from '../../domain/model/problemAnalysis'
-import { analysisNameKey, emptyAnalysisNotes, MAX_ANALYSIS_ITEMS, type AnalysisNotes } from '../../domain/model/analysisNotes'
+import { addAnalysisNotesToEr, copyHighlightsToNotes, transferKey } from '../../domain/model/problemAnalysis'
+import { analysisNameKey, emptyAnalysisNotes, MAX_ANALYSIS_ITEMS, MAX_ANALYSIS_NAME, type AnalysisNotes } from '../../domain/model/analysisNotes'
 import { download } from '../../services/download'
 import ProblemEditor from './ProblemEditor.vue'
 import ProblemAnalysisNotes from './ProblemAnalysisNotes.vue'
@@ -17,23 +17,35 @@ const { store, loading, error } = useProjectWorkspace(() => props.id)
 const draft = ref<Partial<Record<ProblemNoteCategory, string>>>({})
 const analysisMessage = ref('')
 const erDialog = ref<HTMLDialogElement>()
-const erDraft = ref(erCandidates([]))
+const excluded = ref<string[]>([])
 const erError = ref('')
+const erStatus = ref('')
+const savingEr = ref(false)
 const selectedText = ref('')
 const fragments = computed(() => {
   const html = store.active?.project.descriptionHtml
   return html?.includes('data-annotation') ? highlightedFragments(html) : []
 })
-const canAddToEr = computed(() => fragments.value.some(({ category, text }) =>
-  text.length <= 120 && ['entity', 'weak', 'attribute', 'relationship'].includes(category),
-))
-const entityOptions = computed(() => [...new Set([
-  ...store.active?.models.er.entities.map(({ name }) => name) ?? [],
-  ...erDraft.value.entities.filter(({ include }) => include).map(({ name }) => name),
-])].sort((a, b) => a.localeCompare(b, 'es')))
-const hasErSelection = computed(() => erDraft.value.entities.some(({ include }) => include)
-  || erDraft.value.attributes.some(({ owner }) => entityOptions.value.includes(owner))
-  || erDraft.value.relationships.some(({ from, to }) => entityOptions.value.includes(from) && entityOptions.value.includes(to)))
+const transferSections = computed(() => {
+  const notes = store.active?.project.analysisNotes
+  if (!notes) return []
+  const names = new Map(notes.entities.map(({ id, name }) => [id, name]))
+  return [
+    { title: 'Entidades', items: notes.entities.map(({ id, name, weak }) =>
+      ({ key: transferKey.entity(id), label: weak ? name + ' · Débil' : name })) },
+    { title: 'Atributos', items: notes.entities.flatMap(({ id, name, attributes }) => attributes.map((attribute) =>
+      ({ key: transferKey.attribute(id, attribute), label: name + ' · ' + attribute }))) },
+    { title: 'Relaciones y cardinalidades', items: notes.relationships.map(({ id, name, ends }) =>
+      ({ key: transferKey.relationship(id), label: name + ' · ' + ends.map(({ entityId, min, max }) =>
+        `${names.get(entityId)} (${min ?? '?'}, ${max ?? '?'})`).join(' / ') })) },
+    { title: 'Jerarquías', items: notes.hierarchies.map(({ id, parent, children, kind, total }) =>
+      ({ key: transferKey.hierarchy(id), label: names.get(parent) + ' → ' + children.map((child) => names.get(child)).join(', ')
+        + ` · ${kind === 'disjoint' ? 'Disjunta' : 'Solapada'} · ${total ? 'Total' : 'Parcial'}` })) },
+  ].filter(({ items }) => items.length)
+})
+const excludedSet = computed(() => new Set(excluded.value))
+const selected = computed(() => new Set(transferSections.value.flatMap(({ items }) =>
+  items.filter(({ key }) => !excludedSet.value.has(key)).map(({ key }) => key))))
 const entityHints = computed(() => [...new Set([
   ...fragments.value.filter(({ category }) => category === 'entity' || category === 'weak').map(({ text }) => text),
   ...store.active?.project.problemNotes?.entities ?? [],
@@ -52,15 +64,19 @@ function addHighlightsToNotes() {
   const marks = fragments.value
   store.edit(({ project }) => {
     const { added, skipped } = copyHighlightsToNotes(project, marks)
-    const candidates = erCandidates(marks).entities
+    const candidates = marks.filter(({ category, text }) =>
+      (category === 'entity' || category === 'weak') && text.length <= MAX_ANALYSIS_NAME)
     if (candidates.length) {
       const entities = (project.analysisNotes ??= emptyAnalysisNotes()).entities
-      const existing = new Set(entities.map(({ name }) => analysisNameKey(name)))
-      for (const { name } of candidates) {
+      const existing = new Map(entities.map((entity) => [analysisNameKey(entity.name), entity]))
+      for (const { text: name, category } of candidates) {
         const key = analysisNameKey(name)
-        if (existing.has(key) || entities.length >= MAX_ANALYSIS_ITEMS) continue
-        entities.push({ id: newId(), name, attributes: [] })
-        existing.add(key)
+        const entity = existing.get(key)
+        if (entity && category === 'weak') entity.weak = true
+        if (entity || entities.length >= MAX_ANALYSIS_ITEMS) continue
+        const next = { id: newId(), name, weak: category === 'weak', attributes: [] }
+        entities.push(next)
+        existing.set(key, next)
       }
     }
     analysisMessage.value = added === 1 ? 'Se añadió 1 nota.' : added ? `Se añadieron ${added} notas.` : 'Sin notas nuevas.'
@@ -73,23 +89,42 @@ function updateAnalysisNotes(notes: AnalysisNotes) {
 }
 
 function openErDialog() {
-  erDraft.value = erCandidates(fragments.value)
+  excluded.value = [...store.active?.project.analysisErDraft ?? []]
   erError.value = ''
+  erStatus.value = ''
   erDialog.value?.showModal()
 }
 
-function applyErSelection() {
-  if (!hasErSelection.value) return
+function toggleTransfer(key: string, checked: boolean) {
+  excluded.value = checked ? excluded.value.filter((item) => item !== key) : [...excluded.value, key]
+  erStatus.value = ''
+}
+
+async function saveErDialog(apply = false, close = false) {
+  if (savingEr.value || (apply && !selected.value.size)) return
+  savingEr.value = true
+  erError.value = ''
+  erStatus.value = ''
+  let message = 'Selección guardada.'
   try {
     store.edit((document) => {
-      const { entities, attributes, relationships, skipped } = addHighlightsToEr(document, erDraft.value)
-      const total = entities + attributes + relationships
-      analysisMessage.value = total ? `Modelo ER actualizado. Nuevos elementos: ${entities} entidades, ${attributes} atributos y ${relationships} relaciones.`
+      const keys = new Set(transferSections.value.flatMap(({ items }) => items.map(({ key }) => key)))
+      document.project.analysisErDraft = excluded.value.filter((key) => keys.has(key))
+      if (!apply || !document.project.analysisNotes) return
+      const { entities, attributes, relationships, hierarchies, skipped } =
+        addAnalysisNotesToEr(document, document.project.analysisNotes, selected.value)
+      const total = entities + attributes + relationships + hierarchies
+      message = total ? `Modelo ER actualizado. Se añadieron ${total} elementos.`
         : 'No se añadieron elementos nuevos al modelo ER.'
-      if (skipped) analysisMessage.value += ' Los atributos y relaciones sin asignación quedaron pendientes.'
-    })
-    erDialog.value?.close()
+      if (skipped) message += ` Quedaron ${skipped} elementos pendientes por entidades sin trasladar o jerarquías incompatibles.`
+    }, apply)
+    await store.flush()
+    if (store.status === 'error') throw new Error('No se pudieron guardar los cambios. Vuelve a intentarlo.')
+    if (apply) analysisMessage.value = message
+    erStatus.value = message
+    if (close) erDialog.value?.close()
   } catch (reason) { erError.value = (reason as Error).message }
+  finally { savingEr.value = false }
 }
 
 function exportMarkdown() {
@@ -141,7 +176,7 @@ function removeNote(category: ProblemNoteCategory, index: number) {
           @update="update" @selection="selectedText = $event" />
         <div class="actions">
           <button type="button" class="button" :disabled="!fragments.length" @click="addHighlightsToNotes"><ClipboardPlus :size="16" /> Añadir resaltados a las notas</button>
-          <button type="button" class="button" :disabled="!canAddToEr" @click="openErDialog"><GitFork :size="16" /> Añadir resaltados al modelo ER</button>
+          <button type="button" class="button" :disabled="!transferSections.length" @click="openErDialog"><GitFork :size="16" /> Añadir notas al modelo ER</button>
         </div>
         <p v-if="analysisMessage" class="rel-notice problem-analysis-message" role="status">{{ analysisMessage }}</p>
         <p id="problem-hint" class="muted">El enunciado y las notas se guardan en el proyecto y se incluyen al exportar su JSON.</p>
@@ -176,47 +211,23 @@ function removeNote(category: ProblemNoteCategory, index: number) {
         </section>
         </details>
       </aside>
-      <dialog ref="erDialog" class="dialog problem-insert-dialog" aria-labelledby="problem-er-title">
-        <form @submit.prevent="applyErSelection">
-          <h2 id="problem-er-title">Añadir resaltados al modelo ER</h2>
-          <p>Selecciona las entidades y asigna los atributos y los extremos de cada relación. Podrás definir las cardinalidades y las relaciones identificadoras en el diagrama.</p>
-          <fieldset v-if="erDraft.entities.length" class="problem-er-group">
-            <legend>Entidades detectadas</legend>
-            <label v-for="item in erDraft.entities" :key="item.name" class="check">
-              <input v-model="item.include" type="checkbox" /> {{ item.name }} <small v-if="item.weak">· Débil</small>
+      <dialog ref="erDialog" class="dialog problem-insert-dialog" aria-labelledby="problem-er-title" @cancel.prevent="saveErDialog(false, true)">
+        <form @submit.prevent="saveErDialog(true)">
+          <h2 id="problem-er-title">Añadir notas al modelo ER</h2>
+          <p>Elige qué elementos de las notas quieres trasladar. Guarda la selección para retomarla más tarde.</p>
+          <fieldset v-for="section in transferSections" :key="section.title" class="problem-er-group" :disabled="savingEr">
+            <legend>{{ section.title }}</legend>
+            <label v-for="item in section.items" :key="item.key" class="check">
+              <input type="checkbox" :checked="!excludedSet.has(item.key)"
+                @change="toggleTransfer(item.key, ($event.target as HTMLInputElement).checked)" /> {{ item.label }}
             </label>
-          </fieldset>
-          <fieldset v-if="erDraft.attributes.length" class="problem-er-group">
-            <legend>Atributos detectados</legend>
-            <label v-for="item in erDraft.attributes" :key="item.name" class="field">{{ item.name }}
-              <select v-model="item.owner" :aria-label="'Entidad de ' + item.name">
-                <option value="">Sin asignar</option>
-                <option v-for="name in entityOptions" :key="name" :value="name">{{ name }}</option>
-              </select>
-            </label>
-          </fieldset>
-          <fieldset v-if="erDraft.relationships.length" class="problem-er-group">
-            <legend>Relaciones detectadas</legend>
-            <div v-for="item in erDraft.relationships" :key="item.name" class="problem-er-relation">
-              <strong>{{ item.name }}</strong>
-              <label class="field">Primer extremo
-                <select v-model="item.from" :aria-label="'Primer extremo de ' + item.name">
-                  <option value="">Sin asignar</option>
-                  <option v-for="name in entityOptions" :key="name" :value="name">{{ name }}</option>
-                </select>
-              </label>
-              <label class="field">Segundo extremo
-                <select v-model="item.to" :aria-label="'Segundo extremo de ' + item.name">
-                  <option value="">Sin asignar</option>
-                  <option v-for="name in entityOptions" :key="name" :value="name">{{ name }}</option>
-                </select>
-              </label>
-            </div>
           </fieldset>
           <p v-if="erError" class="alert" role="alert">{{ erError }}</p>
+          <p v-if="erStatus" class="rel-notice" role="status">{{ erStatus }}</p>
           <div class="dialog-actions">
-            <button type="button" class="button" @click="erDialog?.close()">Cancelar</button>
-            <button type="submit" class="button primary" :disabled="!hasErSelection">Añadir al modelo ER</button>
+            <button type="button" class="button" :disabled="savingEr" @click="saveErDialog(false, true)">Cerrar</button>
+            <button type="button" class="button" :disabled="savingEr" @click="saveErDialog()">Guardar</button>
+            <button type="submit" class="button primary" :disabled="savingEr || !selected.size">Añadir al modelo ER</button>
           </div>
         </form>
       </dialog>

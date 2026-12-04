@@ -1,52 +1,11 @@
-import { convertEr } from './convert'
+import { build, key, text, date, decimal, node, link, type EntitySpec, type LinkSpec } from './exampleBuilder'
 import { advancedExample } from './advancedExample'
-import { createAttribute, createProject, exampleProject, newId, type Attribute, type Entity, type ProjectFile, type Relationship } from './project'
+import { exampleProject, type ProjectFile } from './project'
 import { highlightExampleStatement, type ExampleKeywords } from './problemAnnotations'
 import { practiceExamples } from './practiceExamples'
-
-type AttributeSpec = Pick<Attribute, 'name'> & Partial<Omit<Attribute, 'id' | 'name'>>
-type EntitySpec = { name: string; x: number; y: number; attributes: AttributeSpec[]; weak?: boolean }
-type LinkSpec = { name: string; a: string; b: string; aMax: 1 | 'N'; bMax: 1 | 'N'; aMin?: 0 | 1; bMin?: 0 | 1;
-  offset?: number; identifying?: boolean; attributes?: AttributeSpec[]; roles?: [string, string] }
-
-const key = (name: string): AttributeSpec => ({ name, isKey: true, dataType: 'integer' })
-const text = (name: string): AttributeSpec => ({ name, dataType: 'text' })
-const date = (name: string): AttributeSpec => ({ name, dataType: 'date' })
-const decimal = (name: string): AttributeSpec => ({ name, dataType: 'decimal' })
-const node = (name: string, x: number, y: number, attributes: AttributeSpec[], weak = false): EntitySpec => ({ name, x, y, attributes, weak })
-const link = (name: string, a: string, b: string, aMax: 1 | 'N', bMax: 1 | 'N', options: Partial<LinkSpec> = {}): LinkSpec =>
-  ({ name, a, b, aMax, bMax, ...options })
-
-function build(name: string, description: string, entities: EntitySpec[], links: LinkSpec[]): ProjectFile {
-  const project = createProject(name)
-  project.project.description = description
-  const view = project.diagrams[0]
-  const model = project.models.er
-  function makeAttributes(specs: AttributeSpec[]) {
-    return specs.map((spec) => ({ ...createAttribute(spec.name), ...spec }))
-  }
-  const positions = new Map(entities.map((spec) => {
-    const entity: Entity = { id: newId(), name: spec.name, weak: !!spec.weak, attributes: makeAttributes(spec.attributes) }
-    model.entities.push(entity)
-    view.nodes.push({ elementId: entity.id, x: spec.x, y: spec.y })
-    return [spec.name, { entity, x: spec.x, y: spec.y }]
-  }))
-  for (const spec of links) {
-    const a = positions.get(spec.a)!
-    const b = positions.get(spec.b)!
-    const relation: Relationship = { id: newId(), name: spec.name, identifying: spec.identifying, attributes: makeAttributes(spec.attributes ?? []), ends: [
-      { entityId: a.entity.id, min: spec.aMin ?? 0, max: spec.aMax, role: spec.roles?.[0] },
-      { entityId: b.entity.id, min: spec.bMin ?? 1, max: spec.bMax, role: spec.roles?.[1] },
-    ] }
-    model.relationships.push(relation)
-    if (spec.identifying) b.entity.identifyingRelationshipId = relation.id
-    view.nodes.push({ elementId: relation.id, x: (a.x + b.x) / 2 + (a === b ? 230 : 0), y: (a.y + b.y) / 2 + (spec.offset ?? 0) })
-  }
-  const conversion = convertEr(project)
-  if (conversion.errors.length) throw new Error(conversion.errors[0].text)
-  project.models.relational = conversion.model
-  return project
-}
+import { themeExamples } from './themeExamples'
+import { everydayExamples } from './everydayExamples'
+import { ecommerceExample } from './ecommerceExample'
 
 function library() {
   return build('Biblioteca', [
@@ -259,6 +218,8 @@ export const topicLabels = {
   relations: 'Relaciones y cardinalidades', weak: 'Entidades débiles', attributes: 'Atributos',
   hierarchy: 'Jerarquías', reflexive: 'Relaciones reflexivas', dimensional: 'Modelo dimensional',
   sql: 'SQL', normalization: 'Dependencias funcionales',
+  culture: 'Cultura y ocio', sustainability: 'Vida cotidiana y sostenibilidad',
+  science: 'Ciencia y naturaleza', logistics: 'Negocios y logística',
 } as const
 
 export const exerciseLabels = {
@@ -283,6 +244,73 @@ function annotated(example: GalleryExample, keywords: ExampleKeywords): GalleryE
     return project
   } }
 }
+
+function solvedExample(entry: Omit<GalleryExample, 'create'>, statement: string[], entities: EntitySpec[],
+  links: LinkSpec[], keywords: ExampleKeywords) {
+  return annotated({ ...entry, create: () => build(entry.name, statement.join('\n\n'), entities, links) }, keywords)
+}
+
+const additionalSolved = [
+  solvedExample({ id: 'cinema', name: 'Cine de barrio', difficulty: 'basic', topics: ['relations', 'attributes'],
+    description: 'Películas que se proyectan en varias sesiones.' }, [
+    'Un cine conserva una cartelera de películas y sesiones.', 'Cada película tiene código y título.',
+    'Una película puede tener varias sesiones. Cada sesión proyecta una única película y guarda su hora de inicio.',
+    'Verifica la clave foránea de la sesión en el modelo relacional.',
+  ], [
+    node('Película', 210, 230, [key('código'), text('título')]),
+    node('Sesión', 650, 230, [key('id_sesión'), { name: 'inicio', dataType: 'datetime' }]),
+  ], [link('proyecta', 'Película', 'Sesión', 'N', 1)], {
+    entity: ['película', 'películas', 'sesión', 'sesiones'], attribute: ['código', 'título', 'hora de inicio'],
+    relationship: ['proyecta'], rule: ['una única película'],
+  }),
+  solvedExample({ id: 'passports', name: 'Acreditaciones de voluntariado', difficulty: 'basic', topics: ['relations'],
+    description: 'Acreditaciones opcionales con una relación uno a uno.' }, [
+    'Un programa emite acreditaciones para sus voluntarios.', 'Cada voluntario se identifica con código y nombre.',
+    'Una acreditación pertenece a un único voluntario. Un voluntario puede carecer de acreditación o tener solo una.',
+    'Comprueba qué restricción impide asignar dos acreditaciones a la misma persona.',
+  ], [
+    node('Voluntario', 210, 230, [key('código'), text('nombre')]),
+    node('Acreditación', 650, 230, [key('número'), date('emisión')]),
+  ], [link('acredita', 'Voluntario', 'Acreditación', 1, 1)], {
+    entity: ['voluntario', 'voluntarios', 'acreditación', 'acreditaciones'], attribute: ['código', 'nombre'],
+    relationship: ['pertenece'], rule: ['tener solo una'],
+  }),
+  solvedExample({ id: 'farm', name: 'Cooperativa agrícola', difficulty: 'intermediate', topics: ['relations', 'attributes'],
+    description: 'Cultivos en varias parcelas con una superficie por asignación.' }, [
+    'Una cooperativa distribuye sus cultivos entre parcelas.', 'Cada parcela tiene código y nombre. Cada cultivo tiene código y variedad.',
+    'Una parcela puede dedicarse a varios cultivos y un cultivo puede ocupar varias parcelas. La asignación guarda la superficie.',
+    'Localiza la tabla asociativa y explica dónde se guarda la superficie total de cada asignación.',
+  ], [
+    node('Parcela', 210, 230, [key('código'), text('nombre')]),
+    node('Cultivo', 650, 230, [key('código'), text('variedad')]),
+  ], [link('asignación', 'Parcela', 'Cultivo', 'N', 'N', { bMin: 0, attributes: [decimal('superficie')] })], {
+    entity: ['parcela', 'parcelas', 'cultivo', 'cultivos'], attribute: ['código', 'variedad', 'superficie'],
+    relationship: ['asignación'], rule: ['varios cultivos', 'varias parcelas'],
+  }),
+  solvedExample({ id: 'courses-editions', name: 'Ediciones de un curso', difficulty: 'intermediate', topics: ['weak', 'relations'],
+    description: 'Ediciones numeradas dentro de cada curso.' }, [
+    'Un centro publica cursos y va añadiendo ediciones.', 'Cada curso tiene un código y un título.',
+    'Una edición tiene una fecha de inicio. El número de edición se asigna dentro de su curso y los cursos pueden no tener aún ediciones.',
+    'Inspecciona la clave de la edición y explica qué parte aporta el curso.',
+  ], [
+    node('Curso', 210, 230, [key('código'), text('título')]),
+    node('Edición', 650, 230, [key('número'), date('inicio')], true),
+  ], [link('identifica', 'Curso', 'Edición', 'N', 1, { identifying: true })], {
+    entity: ['curso', 'cursos'], weak: ['edición', 'ediciones'], attribute: ['código', 'título', 'fecha de inicio', 'número'],
+    relationship: ['se asigna'], rule: ['dentro de su curso'],
+  }),
+  solvedExample({ id: 'rail', name: 'Conexiones ferroviarias', difficulty: 'advanced', topics: ['reflexive', 'relations', 'attributes'],
+    description: 'Relaciones reflexivas con origen, destino y duración.' }, [
+    'Una empresa ferroviaria registra sus estaciones y conexiones.', 'Cada estación tiene código y nombre.',
+    'Cada conexión une una estación de origen con una estación de destino. Una estación puede ocupar ambos papeles en distintas conexiones.',
+    'Comprueba cómo el modelo distingue los dos sentidos y dónde se guarda la duración del viaje.',
+  ], [
+    node('Estación', 360, 260, [key('código'), text('nombre')]),
+  ], [link('conexión', 'Estación', 'Estación', 'N', 'N', { bMin: 0, roles: ['origen', 'destino'], attributes: [decimal('duración')] })], {
+    entity: ['estación', 'estaciones'], attribute: ['código', 'nombre', 'duración'],
+    relationship: ['conexión', 'conexiones'], rule: ['ambos papeles'],
+  }),
+]
 
 export const examples: readonly GalleryExample[] = [
   { id: 'orders', name: 'Clientes y pedidos', difficulty: 'basic', topics: ['relations', 'attributes'],
@@ -359,5 +387,9 @@ export const examples: readonly GalleryExample[] = [
     attribute: ['código', 'descripción', 'cantidad', 'número', 'fecha de aprobación'],
     relationship: ['inclusión', 'composición'], rule: ['varios conjuntos', 'único componente', 'evitar ciclos'],
   }),
+  ...additionalSolved,
+  ...themeExamples,
+  ...everydayExamples,
+  ecommerceExample,
   ...practiceExamples,
 ]

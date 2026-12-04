@@ -7,7 +7,8 @@ const name = v.pipe(v.string(), v.trim(), v.nonEmpty(), v.maxLength(MAX_ANALYSIS
 const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0))
 const end = v.object({ entityId: id, min: v.nullable(count), max: v.nullable(v.union([v.literal('N'), v.pipe(count, v.minValue(1))])) })
 const plan = v.object({
-  entities: v.pipe(v.array(v.object({ id, name, attributes: v.pipe(v.array(name), v.maxLength(MAX_ANALYSIS_ITEMS)) })), v.maxLength(MAX_ANALYSIS_ITEMS)),
+  entities: v.pipe(v.array(v.object({ id, name, weak: v.optional(v.boolean()),
+    attributes: v.pipe(v.array(name), v.maxLength(MAX_ANALYSIS_ITEMS)) })), v.maxLength(MAX_ANALYSIS_ITEMS)),
   relationships: v.pipe(v.array(v.object({ id, name, ends: v.tuple([end, end]) })), v.maxLength(MAX_ANALYSIS_ITEMS)),
   hierarchies: v.pipe(v.array(v.object({ id, parent: id, children: v.pipe(v.array(id), v.minLength(1), v.maxLength(MAX_ANALYSIS_ITEMS)),
     kind: v.picklist(['disjoint', 'overlapping']), total: v.boolean() })), v.maxLength(MAX_ANALYSIS_ITEMS)),

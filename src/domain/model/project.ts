@@ -92,6 +92,7 @@ const schema = v.object({
     id, name, createdAt: date, updatedAt: date, locale: v.picklist(['es', 'en']),
     description: v.optional(v.string()), descriptionHtml: v.optional(v.string()),
     analysisNotes: v.optional(analysisNotesSchema),
+    analysisErDraft: v.optional(v.pipe(v.array(v.pipe(v.string(), v.maxLength(400))), v.maxLength(10300))),
     exerciseKind: v.optional(v.picklist(['reverse', 'normalization', 'statement', 'annotated'])),
     reverseSql: v.optional(v.pipe(v.string(), v.maxLength(1048576))),
     problemNotes: v.optional(v.record(
